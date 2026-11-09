@@ -111,6 +111,7 @@ public class NetKineticsComponent : MiteComponent
         pManager.AddNumberParameter("Natural", "Nf", "Fold parameter of the least-energy state along the motion (Schikore et al.'s natural configuration); NaN when the energy is flat", GH_ParamAccess.item);
         pManager.AddBooleanParameter("Buildable", "Ok", "True when every state stays within MaxStrain", GH_ParamAccess.item);
         RegisterNetOutput(pManager, "The net at Fold (kind Kinetic, the profile used, no surface — the moved grid no longer lies on the input surface)"); // 17
+        HideDuplicatePreviews(pManager, 0, 1); // the Net previews the families at Fold in the palette
         pManager.AddGenericParameter("Motion", "Mo", "The whole solved motion (appended 2026-11-04): wire it into Kinetic State to read the net at any fold — between the solved states, or to bake one", GH_ParamAccess.item); // 18
     }
 

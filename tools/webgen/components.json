@@ -128,7 +128,7 @@
     "name": "Net",
     "nick": "Nt",
     "type": "Mite Net",
-    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends",
+    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs it duplicates have their preview off (right-click them to turn it back on)",
     "access": "item",
     "default": null
    }
@@ -569,7 +569,7 @@
     "name": "Net",
     "nick": "Nt",
     "type": "Mite Net",
-    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. Laths as polylines through the nodes (straight segments of EdgeLength)",
+    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs it duplicates have their preview off (right-click them to turn it back on). Laths as polylines through the nodes (straight segments of EdgeLength)",
     "access": "item",
     "default": null
    },
@@ -695,7 +695,7 @@
     "name": "Net",
     "nick": "Nt",
     "type": "Mite Net",
-    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends",
+    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs it duplicates have their preview off (right-click them to turn it back on)",
     "access": "item",
     "default": null
    }
@@ -1426,7 +1426,7 @@
     "name": "Net",
     "nick": "Nt",
     "type": "Mite Net",
-    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends",
+    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs it duplicates have their preview off (right-click them to turn it back on)",
     "access": "item",
     "default": null
    }
@@ -3774,7 +3774,7 @@
     "name": "Net",
     "nick": "Nt",
     "type": "Mite Net",
-    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. The net at Fold (kind Kinetic, the profile used, no surface — the moved grid no longer lies on the input surface)",
+    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs it duplicates have their preview off (right-click them to turn it back on). The net at Fold (kind Kinetic, the profile used, no surface — the moved grid no longer lies on the input surface)",
     "access": "item",
     "default": null
    },
@@ -4694,7 +4694,7 @@
     "name": "Net",
     "nick": "Nt",
     "type": "Mite Net",
-    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends",
+    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs it duplicates have their preview off (right-click them to turn it back on)",
     "access": "item",
     "default": null
    },
@@ -4742,7 +4742,7 @@
     "name": "LathEnds",
     "nick": "El",
     "type": "Point",
-    "desc": "Lath ends on another lath (T-junctions; orange in the preview)",
+    "desc": "Lath ends on another lath (T-junctions; squares in the Net preview)",
     "access": "list",
     "default": null
    },
@@ -4750,7 +4750,7 @@
     "name": "FreeEnds",
     "nick": "Ef",
     "type": "Point",
-    "desc": "Lath ends that are neither (red in the preview)",
+    "desc": "Lath ends that are neither (red crosses in the Net preview)",
     "access": "list",
     "default": null
    },
@@ -5506,7 +5506,7 @@
     "name": "Net",
     "nick": "Nt",
     "type": "Mite Net",
-    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. The net at Fold (kind Kinetic, the section the motion is read with, no surface)",
+    "desc": "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs it duplicates have their preview off (right-click them to turn it back on). The net at Fold (kind Kinetic, the section the motion is read with, no surface)",
     "access": "item",
     "default": null
    },

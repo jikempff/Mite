@@ -2,10 +2,20 @@
 // the parameter that carries it (McNeel, Grasshopper SDK: "Simple Data
 // Types" — derive from GH_Goo<T>; "Simple Parameters" — derive from
 // GH_Param<T>, never implement IGH_Param directly). The goo previews the
-// families in the colours of the web app (A teal #0f766e, B magenta
-// #9d2f6b; T-junction ends orange, free ends red, as the app's end markers)
-// and bakes each family with its colour; internalised data is stored as
-// LathNet.ToBytes().
+// families in Mite's palette (Mite.Core.Display.ViewportPalette: neon blue A,
+// neon red B, the theme picked from the background the pipeline clears to;
+// T-junction ends as ink / neon-yellow squares, free ends as red crosses,
+// joints as ink dots when the parameter's "Show joints" is on) and bakes each
+// family onto the layers Mite::A / Mite::B in its colour; internalised data is
+// stored as LathNet.ToBytes().
+//
+// Sources: McNeel, RhinoCommon — DisplayPipelineAttributes.GetFill (the frame
+// buffer's clear colours, per display mode), LayerTable.AddPath ("Mite::A",
+// existing layers keep their colour), ObjectColorSource.ColorFromLayer;
+// Grasshopper SDK — IGH_PreviewData / IGH_PreviewObject, IGH_BakeAwareData,
+// GH_DocumentObject.Menu_AppendItem for the parameter's context menu;
+// W3C WCAG 2.1 SC 1.4.11 and Stone 2006 for the lightness rule behind the
+// theme choice (see ViewportPalette.cs).
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -17,6 +27,7 @@ using Grasshopper.Kernel.Types;
 using Rhino;
 using Rhino.DocObjects;
 using Rhino.Geometry;
+using Mite.Core.Display;
 using Mite.Core.Geometry;
 using Mite.Core.Gridshells;
 
@@ -25,14 +36,20 @@ namespace Mite.Grasshopper;
 /// <summary>One Mite Net value on a Grasshopper wire.</summary>
 public sealed class MiteNetGoo : GH_Goo<LathNet>, IGH_PreviewData, IGH_BakeAwareData
 {
-    public static readonly Color ColorA = Color.FromArgb(15, 118, 110);
-    public static readonly Color ColorB = Color.FromArgb(157, 47, 107);
-    public static readonly Color ColorOnLath = Color.FromArgb(245, 158, 13);
-    public static readonly Color ColorFree = Color.FromArgb(204, 38, 38);
+    /// <summary>Family colours of the light theme (the palette's; the preview picks the theme from the viewport).</summary>
+    public static Color ColorA => PaletteColours.Viewport(ViewportRole.FamilyA, Theme.Light);
+    public static Color ColorB => PaletteColours.Viewport(ViewportRole.FamilyB, Theme.Light);
+    /// <summary>Mark colour of T-junction ends (light theme: ink).</summary>
+    public static Color ColorOnLath => PaletteColours.Viewport(ViewportRole.Mark, Theme.Light);
+    /// <summary>Colour of free ends (light theme: the warning red).</summary>
+    public static Color ColorFree => PaletteColours.Viewport(ViewportRole.Warn, Theme.Light);
 
-    // Preview cache, built once per value
+    /// <summary>Marker sizes in pixels: T-junction squares, free-end crosses, joint dots.</summary>
+    public const int MarkSize = 7, WarnSize = 9, JointSize = 3;
+
+    // Preview cache, built once per value (the joints only when asked for)
     private Polyline[]? _a, _b;
-    private Point3d[]? _onLath, _free;
+    private Point3d[]? _onLath, _free, _joints;
     private BoundingBox _box = BoundingBox.Unset;
 
     public MiteNetGoo() { }
@@ -106,30 +123,47 @@ public sealed class MiteNetGoo : GH_Goo<LathNet>, IGH_PreviewData, IGH_BakeAware
 
     private static Polyline ToPolyline(Vec3d[] line) => new Polyline(line.Select(MeshConvert.ToRhinoPoint));
 
+    private Point3d[] Joints()
+    {
+        if (_joints == null)
+            _joints = Value == null ? Array.Empty<Point3d>()
+                : Value.Joints().Select(c => MeshConvert.ToRhinoPoint(c.Point)).ToArray();
+        return _joints;
+    }
+
     public BoundingBox ClippingBox { get { EnsureCache(); return _box; } }
 
-    public void DrawViewportWires(GH_PreviewWireArgs args) => Draw(args.Pipeline, null, args.Thickness);
+    public void DrawViewportWires(GH_PreviewWireArgs args) => Draw(args.Pipeline, null, args.Thickness, false);
 
     /// <summary>
-    /// Draws the families in their colours (or all in <paramref name="selected"/>
-    /// when the owner is selected) and marks T-junction ends orange and free
-    /// ends red; border ends need no marker.
+    /// Draws the families in the palette's colours for the theme the viewport
+    /// background selects (or all in <paramref name="selected"/> when the owner
+    /// is selected), marks T-junction ends with squares and free ends with
+    /// crosses, and the joints with dots when <paramref name="showJoints"/>;
+    /// border ends need no marker.
     /// </summary>
-    public void Draw(Rhino.Display.DisplayPipeline pipeline, Color? selected, int thickness)
+    public void Draw(Rhino.Display.DisplayPipeline pipeline, Color? selected, int thickness, bool showJoints)
     {
         EnsureCache();
         if (_a == null) return;
-        Color ca = selected ?? ColorA, cb = selected ?? ColorB;
+        var theme = PaletteColours.ThemeOf(pipeline);
+        Color ca = selected ?? PaletteColours.Viewport(ViewportRole.FamilyA, theme);
+        Color cb = selected ?? PaletteColours.Viewport(ViewportRole.FamilyB, theme);
         int w = Math.Max(2, thickness);
         foreach (var pl in _a) pipeline.DrawPolyline(pl, ca, w);
         foreach (var pl in _b!) pipeline.DrawPolyline(pl, cb, w);
-        if (_onLath!.Length > 0) pipeline.DrawPoints(_onLath, Rhino.Display.PointStyle.RoundSimple, 6, ColorOnLath);
-        if (_free!.Length > 0) pipeline.DrawPoints(_free, Rhino.Display.PointStyle.RoundSimple, 6, ColorFree);
+        if (showJoints)
+        {
+            var joints = Joints();
+            if (joints.Length > 0) pipeline.DrawPoints(joints, Rhino.Display.PointStyle.RoundSimple, JointSize, PaletteColours.Viewport(ViewportRole.Joint, theme));
+        }
+        if (_onLath!.Length > 0) pipeline.DrawPoints(_onLath, Rhino.Display.PointStyle.Square, MarkSize, PaletteColours.Viewport(ViewportRole.Mark, theme));
+        if (_free!.Length > 0) pipeline.DrawPoints(_free, Rhino.Display.PointStyle.X, WarnSize, PaletteColours.Viewport(ViewportRole.Warn, theme));
     }
 
     public void DrawViewportMeshes(GH_PreviewMeshArgs args) { }
 
-    // ---------- bake: one group, family colours ----------
+    // ---------- bake: one group, each family on its layer (Mite::A, Mite::B) in its colour ----------
 
     public bool BakeGeometry(RhinoDoc doc, ObjectAttributes att, out Guid obj_guid)
     {
@@ -140,19 +174,37 @@ public sealed class MiteNetGoo : GH_Goo<LathNet>, IGH_PreviewData, IGH_BakeAware
         return true;
     }
 
+    /// <summary>
+    /// Bakes every lath as a polyline named A0, A1, … / B0, … in one group, on
+    /// the layers "Mite::A" and "Mite::B" (created with the family colour of the
+    /// theme Rhino's viewport background selects; existing layers keep their
+    /// colour), coloured by layer — so the families can be switched, locked and
+    /// recoloured in the Layers panel.
+    /// </summary>
     public List<Guid> BakeAll(RhinoDoc doc, ObjectAttributes? att)
     {
         var ids = new List<Guid>();
         if (Value == null) return ids;
         att ??= doc.CreateDefaultAttributes();
+        var theme = PaletteColours.ThemeOfApplication();
         int group = doc.Groups.Add();
-        foreach (var (family, color, name) in new[] { (Value.FamilyA, ColorA, "A"), (Value.FamilyB, ColorB, "B") })
+        foreach (var (family, role, name) in new[] { (Value.FamilyA, ViewportRole.FamilyA, "A"), (Value.FamilyB, ViewportRole.FamilyB, "B") })
         {
+            if (family.Count == 0) continue;
+            int layer = FamilyLayer(doc, role, theme);
             for (int i = 0; i < family.Count; i++)
             {
                 var a = att.Duplicate();
-                a.ColorSource = ObjectColorSource.ColorFromObject;
-                a.ObjectColor = color;
+                if (layer >= 0)
+                {
+                    a.LayerIndex = layer;
+                    a.ColorSource = ObjectColorSource.ColorFromLayer;
+                }
+                else
+                {
+                    a.ColorSource = ObjectColorSource.ColorFromObject;
+                    a.ObjectColor = PaletteColours.Viewport(role, theme);
+                }
                 a.Name = name + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 a.AddToGroup(group);
                 var id = doc.Objects.AddPolyline(family[i].Select(MeshConvert.ToRhinoPoint), a);
@@ -160,6 +212,16 @@ public sealed class MiteNetGoo : GH_Goo<LathNet>, IGH_PreviewData, IGH_BakeAware
             }
         }
         return ids;
+    }
+
+    /// <summary>The index of the family's layer (<see cref="ViewportPalette.LayerPath"/>), created when missing; −1 when the document refuses.</summary>
+    public static int FamilyLayer(RhinoDoc doc, ViewportRole family, Theme theme)
+    {
+        string path = ViewportPalette.LayerPath(family);
+        int index = doc.Layers.FindByFullPath(path, RhinoMath.UnsetIntIndex);
+        if (index == RhinoMath.UnsetIntIndex || index < 0)
+            index = doc.Layers.AddPath(path, PaletteColours.Viewport(family, theme));
+        return index == RhinoMath.UnsetIntIndex ? -1 : index;
     }
 }
 
@@ -185,6 +247,8 @@ public sealed class MiteNetParameter : GH_Param<MiteNetGoo>, IGH_PreviewObject, 
     }
 
     public bool Hidden { get; set; }
+    /// <summary>Draw a dot at every joint (A × B crossing); off by default, toggled in the parameter's menu.</summary>
+    public bool ShowJoints { get; set; }
     public bool IsPreviewCapable => true;
     public BoundingBox ClippingBox => Preview_ComputeClippingBox();
     public void DrawViewportWires(IGH_PreviewArgs args)
@@ -193,7 +257,34 @@ public sealed class MiteNetParameter : GH_Param<MiteNetGoo>, IGH_PreviewObject, 
         bool selected = Attributes?.GetTopLevel?.Selected ?? false;
         int thickness = args.DefaultCurveThickness + (selected ? 1 : 0);
         foreach (var goo in VolatileData.AllData(true).OfType<MiteNetGoo>())
-            goo.Draw(args.Display, selected ? args.WireColour_Selected : (Color?)null, thickness);
+            goo.Draw(args.Display, selected ? args.WireColour_Selected : (Color?)null, thickness, ShowJoints);
+    }
+
+    public override void AppendAdditionalMenuItems(System.Windows.Forms.ToolStripDropDown menu)
+    {
+        base.AppendAdditionalMenuItems(menu);
+        var item = Menu_AppendItem(menu, "Show joints", (s, e) =>
+        {
+            RecordUndoEvent("Show joints");
+            ShowJoints = !ShowJoints;
+            ExpirePreview(true);
+        }, true, ShowJoints);
+        item.ToolTipText = "Draw a dot in ink at every crossing of the two families (the joints)";
+    }
+
+    public override bool Write(GH_IWriter writer)
+    {
+        writer.SetBoolean("MiteNetShowJoints", ShowJoints);
+        writer.SetBoolean("MiteNetHidden", Hidden);
+        return base.Write(writer);
+    }
+
+    public override bool Read(GH_IReader reader)
+    {
+        bool v = false;
+        if (reader.TryGetBoolean("MiteNetShowJoints", ref v)) ShowJoints = v;
+        if (reader.TryGetBoolean("MiteNetHidden", ref v)) Hidden = v;
+        return base.Read(reader);
     }
     public void DrawViewportMeshes(IGH_PreviewArgs args) => Preview_DrawMeshes(args);
 

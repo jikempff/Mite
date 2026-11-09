@@ -38,6 +38,7 @@ public class ConjugateNetComponent : MiteComponent
         pManager.AddCurveParameter("CurvesA", "A", "Max-curvature direction family", GH_ParamAccess.list);
         pManager.AddCurveParameter("CurvesB", "B", "Min-curvature direction family", GH_ParamAccess.list);
         RegisterNetOutput(pManager); // 2
+        HideDuplicatePreviews(pManager, 0, 1); // the Net previews the families in the palette
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

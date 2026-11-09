@@ -396,7 +396,14 @@ once — `W`, `T`, `U`, `O`, `Sh`, `Sc`, and `Ub` to lay family B differently
 (asymptotic A upright, geodesic B flat) — and every downstream component uses
 it. Mite Net also joins two nets (`Nb`: its family A becomes family B, e.g. two
 Geodesic Nets) and sorts the lath ends: `Eb` on the border, `El` on another
-lath (T-junction, orange in the viewport), `Ef` free (red). Anything you wire
+lath (T-junction, a square mark in the viewport), `Ef` free (a red cross). The
+Net output previews the laths in the palette — neon blue A, neon red B, in the
+light or dark set your viewport background calls for — and the net components'
+own curve outputs start with their preview off so nothing is painted twice
+(right-click an output › Preview to see it in Grasshopper's colours); tick
+*Show joints* in the Net output's right-click menu for a dot at every crossing.
+Bake the Net and each family lands on the layers `Mite::A` and `Mite::B` in its
+colour, ready to switch or lock in the Layers panel. Anything you wire
 next to a Net overrides that part of it. With a Net, Gridshell Analysis needs
 no Joints or Supports (every contact is coupled, every border end supported).
 For the asymptotic–geodesic hybrid give family B its own profile: `Wb`, `Tb`,

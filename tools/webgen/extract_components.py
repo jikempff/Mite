@@ -144,7 +144,9 @@ def params(body, is_input):
             elif meth == "NetOutput":
                 d = ("The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, "
                      "Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; "
-                     "Mite Net adds a profile and reports the lath ends") + (". " + extra if extra else "")
+                     "Mite Net adds a profile and reports the lath ends. "
+                     "It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs "
+                     "it duplicates have their preview off (right-click them to turn it back on)") + (". " + extra if extra else "")
                 out.append(dict(name="Net", nick="Nt", type="Mite Net", desc=d, access="item", default=None))
         elif kind == "opt":
             optional.add(meth)

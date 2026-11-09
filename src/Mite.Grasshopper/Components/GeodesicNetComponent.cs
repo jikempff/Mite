@@ -45,6 +45,7 @@ public class GeodesicNetComponent : MiteComponent
     {
         pManager.AddCurveParameter("Geodesics", "G", "Geodesic curves (smooth interpolated curves)", GH_ParamAccess.list);
         RegisterNetOutput(pManager, "One family (A); combine two Geodesic Nets, or an Asymptotic Net's A with geodesics (the AGH hybrid), with Mite Net's NetB input"); // 1
+        HideDuplicatePreviews(pManager, 0); // the Net previews the geodesics (as polylines) in the palette
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

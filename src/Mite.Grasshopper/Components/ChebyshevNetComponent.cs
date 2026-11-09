@@ -50,6 +50,7 @@ public class ChebyshevNetComponent : MiteComponent
         pManager.AddMeshParameter("NetMesh", "N", "Quad mesh over the valid net cells", GH_ParamAccess.item);
         pManager.AddNumberParameter("Angles", "An", "Shear angle between the families at each node (degrees); locking occurs near 0 / 180", GH_ParamAccess.tree);
         RegisterNetOutput(pManager, "Laths as polylines through the nodes (straight segments of EdgeLength)"); // 5
+        HideDuplicatePreviews(pManager, 1, 2); // the Net previews the two families in the palette
         pManager.AddTextParameter("Report", "R", // 6
             "Nodes placed, largest edge-length error, shear-angle range, nodes refused by MinAngle (locked) and compass steps that left the mesh",
             GH_ParamAccess.item);

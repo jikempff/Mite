@@ -164,8 +164,22 @@ public abstract partial class MiteComponent : GH_Component
     {
         pManager.AddParameter(new MiteNetParameter(), "Net", "Nt",
             "The whole net in one wire (surface + both families): plug it into Net Joints, Net Topology, Lath Sweep, " +
-            "Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends" +
+            "Lath Analysis, Gridshell Analysis, Lath Segment, Lath Unroll, Lath Labels or Net Kinetics; Mite Net adds a profile and reports the lath ends. " +
+            "It previews the laths in the family colours (blue A, red B) with the T-junction and free ends marked; the curve outputs " +
+            "it duplicates have their preview off (right-click them to turn it back on)" +
             (extra != null ? ". " + extra : ""), GH_ParamAccess.item);
+    }
+
+    /// <summary>
+    /// Switches the default preview off for outputs the Net output draws
+    /// already (the family curves, the marked ends), so the laths are not
+    /// painted in Grasshopper's preview colour on top of the palette's; the
+    /// output's own right-click "Preview" turns it back on, and saved
+    /// definitions keep their setting.
+    /// </summary>
+    protected static void HideDuplicatePreviews(GH_OutputParamManager pManager, params int[] indices)
+    {
+        foreach (int i in indices) pManager.HideParameter(i);
     }
 
     /// <summary>The net at the given input, or null when nothing is wired.</summary>

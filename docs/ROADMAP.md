@@ -487,12 +487,65 @@ truth is exact. Add each to `tests/Mite.Tests/TestMeshes.cs` and to the bench.
       Curvature Streamlines; the web app's end classes (it adds "at the K = 0
       line", which needs the field) should move onto `LathNet.Ends` with a
       region mask; the smoke test's new Net wire case needs a Windows run.
-- [~] Custom viewport preview on the net components: done for every `Net`
+- [x] Custom viewport preview on the net components: done for every `Net`
       output and the Mite Net parameter (family A teal / B magenta,
       T-junction ends orange, free ends red, the web app's colours; selected
       = Grasshopper's selection colour). Open: the component's plain curve
       outputs still preview in Grasshopper green on top — a preview toggle,
       contact dots, and the same colours in Net Joints / Net Topology outputs.
+      2026-11-09 (session 1, B / José's priority 5): **the preview and the
+      bake in the palette.** Core `Display/ViewportPalette` (additions only;
+      `MitePalette.cs` untouched so the unmerged 11-07 viewer-theme patch
+      merges clean): `ThemeFor(background)` — Light at CIE L* ≥ 50 (Y 0.184,
+      sRGB grey 119), a gradient by the mean L* of its corners; roles
+      FamilyA / FamilyB / FamilyG (the palette's), Mark (ink on light, the
+      icon language's neon yellow #d9ff00 on dark — 11-07's `MitePalette.Mark`
+      once merged), Warn (= B), Joint (ink); `Contrast`, `FamilyContrast`
+      (WCAG's least-contrasting-area rule over the corners); `LayerPath`
+      ("Mite::A" / "Mite::B"). Grasshopper: `PaletteColours.ThemeOf(pipeline)`
+      reads `DisplayPipelineAttributes.GetFill` (the display mode's own clear
+      colours, solid or gradient) and falls back to
+      `AppearanceSettings.ViewportBackgroundColor`; `MiteNetGoo.Draw` takes
+      the theme per frame — polylines 2 px+, T-junction ends 7 px squares in
+      Mark, free ends 9 px crosses in Warn, joints 3 px dots in ink when the
+      parameter's *Show joints* (right-click menu, undoable, saved with the
+      file — and the parameter's `Hidden` is now saved too; it was not);
+      `BakeAll` puts each family on its layer (`LayerTable.AddPath`, created
+      in the family colour of the theme Rhino's viewport background selects,
+      an existing layer keeps its colour) with `ColorFromLayer`, one group.
+      `MiteComponent.HideDuplicatePreviews` → `pManager.HideParameter` on the
+      curve outputs the Net draws already (Asymptotic / Conjugate Net A B,
+      Geodesic Net G, Chebyshev Cu Cv, Net Kinetics and Kinetic State A B,
+      Mite Net A B El Ef); the output's own Preview switch turns them back
+      on and saved definitions keep theirs. Measured (`ViewportPaletteTests`,
+      7; bench Mite Net card, +1 self-test): on white A 6.59 B 3.78 marks
+      19.80, on black A 4.99 B 6.13 marks 18.25 (all ≥ 3 : 1, SC 1.4.11);
+      the theme switch is monotone with one flip at grey 119. Finding: on a
+      mid grey neither theme has lightness contrast for the families — the
+      neon red's relative luminance 0.228 (light) / 0.256 (dark) is that of
+      sRGB grey 131 / 139, so on greys 118–160 family B reads 1.05–1.44 : 1
+      in either theme (A 1.08–2.5), and Stone 2006's rule (value, not hue,
+      carries legibility) says the lines are then told apart by hue and by
+      their 2 px width; the marks keep ≥ 3.95 : 1 on those greys (≥ 3.4 on
+      every grey). Family G, which no net preview draws yet, is the weakest
+      role on white at 3.19 : 1. Rhino's
+      default background grey was not found in McNeel's documentation
+      (help page and forum give no number; `DefaultPaintColor` returns it
+      at run time only) — it is mid grey by every account, which is the
+      worst case above. Not verified in Rhino (none here): `GetFill` on a
+      gradient display mode, the menu item, the bake's layer colours;
+      the smoke test (Windows) checks the hidden outputs and the bake.
+      Open: (a) Net Joints / Net Topology outputs (notches, nodes, members)
+      in the same colours — a custom preview on those components; (b) a
+      viewport variant of the families for mid-grey backgrounds (a darker
+      red ≈ #b3002a would give 3 : 1 on grey 150 but leaves the palette), or
+      the README's advice to set a white or black viewport background —
+      José to choose; (c) the Mesh Colour Map legend text needs a custom
+      preview with `Draw2dText` (the Text Tag note in C); (d) a per-family
+      colour override on the Mite Net parameter for people who want the
+      1.3.0 teal / magenta back; (e) the Grasshopper selection colour still
+      replaces both families when the component is selected (Grasshopper's
+      convention; a lighter tint per family would keep them apart).
 - [x] Replace boolean switches that are really modes (AutoSpace,
       Continuous, Upright, MaxDir, Shape) by a right-click mode menu or an
       auto-attached value list; keep the inputs for compatibility.
@@ -671,7 +724,9 @@ truth is exact. Add each to `tests/Mite.Tests/TestMeshes.cs` and to the bench.
       Rhino that long balloon texts wrap and that a message is not repeated
       for families A and B (deduplicated through RuntimeMessages(level)).
 - [ ] Interactive seed picking (Rhino point pick button on the component)
-      and a Bake that writes families to layers with their colours.
+      and a Bake that writes families to layers with their colours. (The
+      bake to layers `Mite::A` / `Mite::B` is done 2026-11-09, see the
+      preview item above; the point pick is open.)
 - [ ] Example definitions per typology shipped in the yak package
       (`examples/*.gh`) and linked from the component tooltips; one per
       catalogue surface plus the kinetic canopy.
@@ -940,9 +995,11 @@ remains the self-test review page.
 - [ ] App 3D viewer: family colours per theme (it draws the light-theme
       colours on the dark theme too) and the remaining hard-coded neon
       constants (`NEON.yellow`, the seed green) through the palette.
-- [ ] Grasshopper previews: the Mite Net preview (unmerged 2026-09-27 bundle)
+- [x] Grasshopper previews: the Mite Net preview (unmerged 2026-09-27 bundle)
       should take `MitePalette.FamilyA/B` and the end-class colours once merged;
-      check them against Rhino's default grey viewport background.
+      check them against Rhino's default grey viewport background. Done
+      2026-11-09 (B above: theme from the viewport's own fill; on a mid grey
+      no neon has lightness contrast — measured there).
 - [ ] Icons in black / white / neon (`tools/generate_icons.py`) after the Mite
       Net bundle (two new icons) is merged, then the Food4Rhino screenshots.
       charts) — 2026-10-04 (session 2), `Analysis/NetDistributions`

@@ -1813,6 +1813,25 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
 
     numbers["miteNet"] = new { a = a.Count, b = b.Count, ends = ends.Count, border, onLath, free, benchEnds = bench.ends, benchBorder = bench.boundary, benchOnCurve = bench.onCurve, benchFloating = bench.floating, offMeshT, joints = net.Joints().Count, contacts = net.Contacts().Count, ms = t.ElapsedMilliseconds, bytes = bytes.Length, roundTrip = exact, summary = net.Summary(),
         hypJoints = hj.Count, hypJointsExpected = 128, hypZErr = hzErr, hypBorder = hends.Count(e => e.Kind == LathEndKind.Border), hypEnds = hends.Count, hypNodes = htopo.Nodes.Length, hypValence4 = htopo.Valence.Count(v => v == 4), hypMembers = htopo.Members.Count, hypLength = R3(hnet.TotalLengthA + hnet.TotalLengthB) };
+
+    // the viewport palette the Grasshopper preview and bake draw from (Mite.Core ViewportPalette):
+    // the theme follows the viewport background's lightness (L* 50), every role 3:1 on white and black,
+    // and the finding — on a mid grey the neon families have no lightness contrast
+    Rgb Grey(int g) => new Rgb(g, g, g);
+    int switchGrey = Enumerable.Range(1, 255).First(g => ViewportPalette.ThemeFor(Grey(g)) != ViewportPalette.ThemeFor(Grey(g - 1)));
+    double yB = ColourScience.RelativeLuminance(MitePalette.FamilyB(Theme.Light));
+    int greyOfB = Enumerable.Range(0, 256).OrderBy(g => Math.Abs(ColourScience.RelativeLuminance(Grey(g)) - yB)).First();
+    object Roles(Rgb bg) => ViewportPalette.Roles.ToDictionary(r => r.ToString(), r => new { colour = ViewportPalette.Colour(r, bg).Hex, contrast = Math.Round(ViewportPalette.Contrast(r, bg), 2) });
+    numbers["viewport"] = new
+    {
+        switchGrey, switchLightness = Math.Round(ColourScience.Lightness(Grey(switchGrey)), 2), greyOfB,
+        white = Roles(MitePalette.Paper(Theme.Light)), black = Roles(MitePalette.Paper(Theme.Dark)),
+        minOnWhite = Math.Round(ViewportPalette.Roles.Min(r => ViewportPalette.Contrast(r, MitePalette.Paper(Theme.Light))), 2),
+        minOnBlack = Math.Round(ViewportPalette.Roles.Min(r => ViewportPalette.Contrast(r, MitePalette.Paper(Theme.Dark))), 2),
+        midGreyB = Enumerable.Range(118, 43).Max(g => Math.Round(ViewportPalette.Contrast(ViewportRole.FamilyB, Grey(g)), 2)),
+        midGreyMark = Enumerable.Range(118, 43).Min(g => Math.Round(ViewportPalette.Contrast(ViewportRole.Mark, Grey(g)), 2)),
+        layers = new[] { ViewportPalette.LayerPath(ViewportRole.FamilyA), ViewportPalette.LayerPath(ViewportRole.FamilyB) },
+    };
 }
 
 // ---------- Flat Kit: the hub plate of the 3-fold Enneper web ----------

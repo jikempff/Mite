@@ -44,6 +44,7 @@ public class AsymptoticNetComponent : MiteComponent
         pManager.AddCurveParameter("FamilyB", "B", "Left-handed asymptotic family (geodesic torsion −√−K)", GH_ParamAccess.list);
         pManager.AddBooleanParameter("Anticlastic", "K", "Per input vertex: true where asymptotic directions exist (K < 0)", GH_ParamAccess.list);
         RegisterNetOutput(pManager); // 3
+        HideDuplicatePreviews(pManager, 0, 1); // the Net previews the families in the palette
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

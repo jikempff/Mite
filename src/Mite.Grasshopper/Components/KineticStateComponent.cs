@@ -45,6 +45,7 @@ public class KineticStateComponent : MiteComponent
         pManager.AddNumberParameter("Energy", "En", "Strain energy at Fold in joules (plus the self-weight potential when Density is set)", GH_ParamAccess.item);
         pManager.AddNumberParameter("Drift", "Dr", "Largest relative change of a joint spacing at Fold: ≈ 0 at a solved state, the chord error between states", GH_ParamAccess.item);
         RegisterNetOutput(pManager, "The net at Fold (kind Kinetic, the section the motion is read with, no surface)"); // 9
+        HideDuplicatePreviews(pManager, 0, 1); // the Net previews the families at Fold in the palette
         pManager.AddTextParameter("Report", "R", "Where the reading lies in the motion and what it shows", GH_ParamAccess.item);
     }
 
