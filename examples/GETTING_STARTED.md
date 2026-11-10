@@ -358,6 +358,22 @@ proves no lower mode was skipped. Set `Bk` to 0 while iterating a dense design;
 the eigenvalue solve takes several times the static solve on nets with
 thousands of nodes.
 
+`λ` is the linear factor of the perfect net. To see what an imperfect net
+really carries, set `Nl` (Nonlinear, appended) on and give `Im` an
+imperfection — span/500 to span/200 is customary — in model units: the first
+mode at that amplitude is added to the geometry, then the load is raised step
+by step on large-rotation (co-rotational) beams and followed by the arc-length
+method through any limit point. `λn` (appended) is the load factor at which the
+imperfect net folds; the report compares it with `λ` ("72 % of the linear
+factor") and names the factor at which a lath first reaches the allowable
+stress. `Pt` gives the path (x displacement, y load factor, z utilization: plot
+x against y), `Dn` the deformed net at the highest load. No `λn` and "tangent
+positive all the way" means the net carries `Mf` (1.2 `λ` unless set) — its
+first mode has a stable post-buckling branch and the stress limit governs; "a
+bifurcation was passed" means the imperfection was too small to steer the path
+onto the post-buckling branch: raise `Im`. The path takes a minute on nets of
+thousands of nodes, so switch `Nl` on once the design has settled.
+
 Two families with different sections — the asymptotic–geodesic hybrid of
 Schling et al., upright asymptotic lamellas with flat geodesic slats threaded
 through them: wire the asymptotic family into `C` with `U` = True and the

@@ -33,7 +33,11 @@ where they overlap
    eccentricity, the AAG erection sequence, buckling in the web app's
    structure block, lateral–torsional terms for upright strips (done
    2026-11-06, see D), a geometrically nonlinear (arc-length) check of the
-   first mode's imperfection sensitivity.
+   first mode's imperfection sensitivity (done 2026-11-10: `TracePath`,
+   co-rotational beams + Crisfield's arc-length with the first mode as the
+   imperfection, see D; next: the lateral–torsional coupling inside the
+   element, a branch switch at bifurcations, buckling and the path in the
+   web app's structure block).
 3. The kinetic behaviour of any web in the browser (done for scissor / lift /
    spread drives, 1.3.0; the flat state as the assembly state — press flat,
    the 3-fold Enneper web into a hexagon — 1.3.1; the deployment from the flat
@@ -1855,6 +1859,110 @@ remains the self-test review page.
       McGuire 1986) for members at angles carrying large torques; warping
       stiffness for sections that have it; a `Fork` support kind; the web
       app's structure block still has no buckling.
+- [x] Imperfection sensitivity by a geometrically nonlinear (arc-length) solve
+      with the first mode as the shape — 2026-11-10 (session 1, D; José's
+      priority 2). `FrameAnalysis.TracePath` / `PathOptions` / `PathResult`
+      (`Analysis/FrameAnalysis.Nonlinear.cs`; `Compute` now hands its assembled
+      `Model` to it), Gridshell Analysis `Nonlinear` / `Imperfection` /
+      `MaxFactor` inputs (30–32) and `LimitFactor` / `Path` / `NonlinearShape`
+      outputs (15–17), catalogued as a mode with its two dependents.
+      Read: Crisfield 1990 (A consistent co-rotational formulation for
+      non-linear three-dimensional beam-elements, CMAME 81; paywalled, the frame
+      and local variables transcribed from Battini & Pacoste 2002, CMAME 191,
+      through Possidente 2021 §2.3, which keeps them verbatim: r₁ along the
+      chord, q = ½(q_A + q_B) with q_i = R_i R₀ ê₂, r₃ = r₁ × q, ū = l_n − l₀,
+      θ̄_i = log(R_rᵀ R_i R₀), f = Bᵀ f̄, K = Bᵀ K̄ B + ∂B : f̄, and the local
+      strain ε = u′ + ½ r² φ′², "the Wagner term the only nonlinear term in the
+      local strain"); Crisfield 1981 (A fast incremental/iterative solution
+      procedure that handles snap-through, Computers & Structures 13) and 1991
+      vol. 1 ch. 9 through Fafard & Massicotte 1993 (Geometrical interpretation
+      of the arc-length method, Computers & Structures 46: the cylindrical
+      constraint eqs. 32–36, the predictor sign from the previous increment's
+      projection eq. 35, the first arc from a load-controlled step eq. 34) and
+      Silvers 2012 (UCF thesis: Crisfield's and Ramm's finding that ψ = 0 loses
+      nothing, the root by the cosine with the previous increment); Frisch-Fay
+      1962 and McComb 1985 (NASA TM 86442, the dead-load elastica ψ″ = −α cos ψ,
+      α = 3.405 at a 60° tip slope — reproduced to 3e-3°, his tip coordinates
+      0.716 / 0.630 were integrated with h = 0.01 and are 3e-3 off the exact
+      0.7132 / 0.6340); Timoshenko & Gere 1961 §1.11 (a/(1 − P/P_cr)); Koiter
+      1945 (the 2/3 law). Implemented: the exact variation of the local
+      variables (δp_i = δx_i + δw_i × a_i through the rotated arms; ω₃ = r₂·Δδp/l,
+      ω₂ = −r₃·Δδp/l, ω₁ = (r₃·δq + q₁ω₂)/q₂; δθ̄_i = T⁻¹(θ̄_i)(R_rᵀδw_i − ω)
+      with the spatial T⁻¹ = I − ½θ̂ + (1 − (θ/2)cot(θ/2))/θ² θ̂²), the local
+      energy ½EA l ε² + bending [4 2; 2 4] + torsion with ε = ū/l +
+      ½∫(v′² + w′²)/l + (I_p/2A)∫φ′²/l (the Hermite ∫v′² = l(2/15 θ_A² − 1/15
+      θ_Aθ_B + 2/15 θ_B²)), the tangent by symmetrised central differences of
+      the element forces (h = 1e-6 l, 1e-6 rad; 24 evaluations per element),
+      joint springs on log(R_iᵀR_j) in the joint's frame, loads at the rotated
+      arms. Path: load-controlled first increment (MaxFactor/20) sets Δl; the
+      cylindrical arc-length with the root nearest the current increment, a
+      halved arc on a lost root or 20 stalled iterations, Ramm's √(4/I)
+      adaptation between ½ and 2 up to 32 Δl₀; a load-controlled landing on
+      MaxFactor; the limit point bracketed, refined twice by stepping back with
+      Δl/4, then placed by the cubic Hermite through the two bracketing states
+      with the path slopes ±1/‖K⁻¹q‖ (free: the predictor's solve); the
+      residual floor 32 ε ‖K‖ l_mean (the elongation of an element is known to
+      ε l). Measured (`NonlinearPathTests`, 6 tests, 20 s): cantilever elastica
+      α = 1 / 2 / 5 / 10 with 8 elements to 2.9e-7 / 1.1e-6 / 7.1e-6 / 2.3e-5
+      of L (16: 2.3e-7 … 5.5e-6; without the local shallow-arch strain
+      1.5e-4 … 1.9e-3, O(h²)); two-bar frame (a = 1, h = 0.1, 0.1 × 0.1 square,
+      clamped feet, crown hinge about the mesh normal; exact limit 56 055.4 N at
+      47.523 mm by shooting Reissner's extensible rod on the pin force, the
+      pin-jointed truss would give 41 920 N — bending adds a third here): FE
+      limit 1.3e-5 / 1.4e-5 / 3.2e-6 off with 4 / 8 / 16 elements per bar,
+      crown drop 47.531 / 47.530 / 47.524 mm, every state to w ≤ 1.3 h within
+      2.1e-5 / 1.4e-5 / 4.7e-6 of the limit load (the von Kármán mean strain
+      and Reissner's |r′| − 1 differ at O(ε²) ≈ 2e-5), the valley at 34.2 kN
+      (the clamped feet keep it positive), the path on to w = 191 mm (2h = 200);
+      fixed–free column (16 / 32 elements, a = L/1000, to 0.9 P_cr): tip growth
+      within 1.1e-3 / 5.2e-4 of a/(1 − P/P_cr) − a, an O(h²) constant (8e-4 /
+      2e-4 at 0.3 P_cr) plus the elastica's O((w/L)²), the linear factor
+      1.3e-7 off π²EI/4L², no negative pivot; fixed circular arch (span 4,
+      rise 0.4, 100 × 10 upright, uniform load to the chord): mode 1
+      antisymmetric at λ₁ = 0.0858 (λ₂ = 0.1406), the perfect path reaches
+      1.2 λ₁ with one negative pivot and no limit, span/2000 → λ_lim = 0.928
+      λ₁ at 50.6 mm, span/500 → 0.837 λ₁ at 85.5 mm, span/200 → 0.726 λ₁ at
+      122.9 mm, the drop 1 − λ_lim/λ₁ growing as a^0.59 (Koiter 2/3);
+      saddle arches with a scissor joint and two layers at λ = 1e-3: the path
+      is the linear solve to 7e-5 (axial forces and utilization alike). Bench
+      saddle net (54 laths, 3013 nodes, 18 k DOF, 80 × 12 upright, 1 kN/m,
+      7 mm = 1/500 of the net as mode 1): no limit point up to 1.2 λ₁ = 36.2,
+      tangent positive, response nearly linear (73 mm at 36.2), 13 increments /
+      51 iterations in 58 s; a lath reaches the allowable stress at λ ≈ 1.0.
+      Findings: (1) the co-rotational element with a *linear* local element has
+      no geometric stiffness of its own: a buckling half-wave spanned by few
+      elements is resolved O(h²) from above (the column's path implied P_cr
+      +0.08 % with 16 elements, the net's short-wave modes between joints far
+      more), and the elastica's tip was off O(h²) — the local shallow-arch
+      strain (Crisfield's "local von Kármán terms") fixes both at the cost of
+      four lines; (2) the three-point parabola placed the limit 3.7e-4 off;
+      the slopes dλ/ds are free at every converged state and the Hermite
+      through the bracketing states puts it at 1.3e-5 — refine with Δl/4 first,
+      or a coarse step before the limit still costs 2e-4; (3) the residual of a
+      3 m element has a round-off floor ε EA, so a relative tolerance alone
+      stalls Newton at it — the floor is part of the test; (4) with an
+      imperfection of L/100 000 the path *passes* a bifurcation on the
+      unstable fundamental branch (the lateral growth peaks at the critical
+      load and falls back, negative pivots appear) — the user needs span/500
+      or more to be steered onto the post-buckling branch, and the report says
+      when pivots went negative; (5) the strips' lateral–torsional bifurcation
+      on the path sits at 1.026 × Timoshenko's 4.0126 (tip load) and 1.02–1.03
+      × 12.854 (uniform load): the moment–twist coupling enters only through
+      the nodal triads (the local element has no M φ term), plus the
+      prebuckling deflection the classical theory neglects (Pi & Trahair's
+      ≈ +1 %); (6) the two-arch grid of `BucklingTests` with 10–50 mm of mode 1
+      keeps carrying 1.2 λ₁ with 0.6–1.8 m of deflection: a stable
+      post-buckling path is not a safe one — the displacement cap and the
+      stress factor are what to read there. Open: the M φ coupling inside the
+      element (Battini's local terms) so the path's lateral–torsional load
+      matches the eigenvalue's O(h⁴); a branch switch (the eigenvector of the
+      tangent at a bifurcation as the predictor) instead of relying on the
+      imperfection; the consistent tangent K_h (the differences cost 0.15 s of
+      the 1.1 s per iteration on the saddle net, the envelope factorization
+      most of the rest — a fill-reducing ordering would pay twice); the
+      post-buckling branch of a strip against a known result (the lateral
+      deflection at 1.1 (qL)_cr); material nonlinearity and follower loads;
+      the web app's structure block (no buckling, no path).
 - [ ] Form finding: Schek 1974 (Force density method); Barnes 1999
 - [x] Form finding: Schek 1974 (Force density method); Barnes 1999
       (Form finding and analysis of tension structures by dynamic

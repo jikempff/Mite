@@ -74,6 +74,9 @@ public class GridshellAnalysisComponent : MiteComponent
         pManager[28].Optional = true;
         // Flexural–torsional buckling (appended 2026-11-06, after UprightB)
         pManager.AddBooleanParameter("Lateral", "Lt", "Flexural–torsional terms in the buckling (default true): the bending moments of the solve couple lateral bending and twist, so deep upright strips bent about their strong axis buckle sideways (lateral–torsional buckling; checked against Timoshenko & Gere's 4.0126 √(EIGJ)/L² cantilever). False = the axial forces alone, Euler buckling as in 1.6.0", GH_ParamAccess.item, true);
+        pManager.AddBooleanParameter("Nonlinear", "Nl", "Geometrically nonlinear path (default false): after the linear solve the net is loaded step by step with λ × the loads on co-rotational beams (large rotations, exact equilibrium on the deformed shape) and followed through limit points by the arc-length method, with Imperfection × the first buckling mode added to the geometry first. The result is the load factor at which the imperfect net folds — the check of the linear buckling factor: λn / λ is the knock-down the imperfection and the nonlinearity take off it", GH_ParamAccess.item, false);
+        pManager.AddNumberParameter("Imperfection", "Im", "Amplitude of the geometric imperfection for the nonlinear path, model units: the first linear buckling mode scaled so its largest node offset is this (span/500 … span/200 are customary), added to the geometry stress-free before the path. 0 = the perfect geometry", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("MaxFactor", "Mf", "Load factor at which the nonlinear path stops when no limit point comes first (0 = automatic: 1.2 × the linear buckling factor, or 2 without one)", GH_ParamAccess.item, 0.0);
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
@@ -93,6 +96,9 @@ public class GridshellAnalysisComponent : MiteComponent
         pManager.AddNumberParameter("BucklingFactor", "λ", "Linear buckling load factor of the first mode: the applied loads × λ make the net buckle elastically (null when nothing is in compression or no positive factor converged)", GH_ParamAccess.item);
         pManager.AddNumberParameter("Factors", "λs", "Load factors of the computed buckling modes, ascending", GH_ParamAccess.list);
         pManager.AddCurveParameter("Mode", "Bm", "First buckling mode: the laths displaced by the mode shape, largest node offset = Scale × 5 % of the net's size (shape only, the amplitude is arbitrary)", GH_ParamAccess.list);
+        pManager.AddNumberParameter("LimitFactor", "λn", "Nonlinear path: the load factor at the limit point where the imperfect net folds (null when the path reached MaxFactor without one — the net carries that much — or when Nonlinear is off)", GH_ParamAccess.item);
+        pManager.AddPointParameter("Path", "Pt", "Nonlinear path, one point per converged state: x = largest node displacement from the imperfect start (model units), y = load factor λ, z = peak utilization. Plot x against y for the load–displacement curve", GH_ParamAccess.list);
+        pManager.AddCurveParameter("NonlinearShape", "Dn", "Lath curves of the state with the highest load factor on the nonlinear path — the deformed net at the limit point, or at MaxFactor — at the given display Scale (one per input curve)", GH_ParamAccess.list);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -155,6 +161,10 @@ public class GridshellAnalysisComponent : MiteComponent
         if (!DA.GetData(28, ref uprightB)) uprightB = upright;
         bool lateral = true;
         DA.GetData(29, ref lateral);
+        bool nonlinear = false; double imperfection = 0.0, maxFactor = 0.0;
+        DA.GetData(30, ref nonlinear);
+        DA.GetData(31, ref imperfection);
+        DA.GetData(32, ref maxFactor);
         int countA = curves.Count;
         bool hybrid = curvesB.Count > 0;
         if (hybrid)
@@ -272,23 +282,30 @@ public class GridshellAnalysisComponent : MiteComponent
         }
 
         FrameAnalysis.Result result;
+        FrameAnalysis.PathResult? nlPath = null;
         try
         {
-            result = FrameAnalysis.Compute(meshM, laths, jointPts, supportPts,
-                profiles,
-                MeshConvert.ToVec3d(load),
-                new FrameAnalysis.Options
-                {
-                    E = e, AllowableStress = allowable,
-                    Support = supportType == 1 ? FrameAnalysis.SupportKind.Pinned : FrameAnalysis.SupportKind.Fixed,
-                    JointRotationalStiffness = jointK < 0 ? double.PositiveInfinity : jointK,
-                    Density = Math.Max(0, density), AreaLoad = areaLoad,
-                    PointLoads = pointLoads,
-                    AxisOffsets = axisOffsets,
-                    BucklingModes = Math.Max(0, buckling),
-                    LateralTorsional = lateral,
-                    Progress = Progress(),
-                });
+            var frameOptions = new FrameAnalysis.Options
+            {
+                E = e, AllowableStress = allowable,
+                Support = supportType == 1 ? FrameAnalysis.SupportKind.Pinned : FrameAnalysis.SupportKind.Fixed,
+                JointRotationalStiffness = jointK < 0 ? double.PositiveInfinity : jointK,
+                Density = Math.Max(0, density), AreaLoad = areaLoad,
+                PointLoads = pointLoads,
+                AxisOffsets = axisOffsets,
+                BucklingModes = Math.Max(0, buckling),
+                LateralTorsional = lateral,
+                Progress = Progress(),
+            };
+            if (nonlinear)
+            {
+                if (imperfection < 0) { AddRuntimeMessage(GH_RuntimeMessageLevel.Error, "Imperfection must be 0 or positive."); return; }
+                nlPath = FrameAnalysis.TracePath(meshM, laths, jointPts, supportPts, profiles, MeshConvert.ToVec3d(load), frameOptions,
+                    new FrameAnalysis.PathOptions { Imperfection = s * imperfection, MaxLoadFactor = Math.Max(0, maxFactor) });
+                result = nlPath.Linear;
+            }
+            else
+                result = FrameAnalysis.Compute(meshM, laths, jointPts, supportPts, profiles, MeshConvert.ToVec3d(load), frameOptions);
         }
         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
         {
@@ -374,9 +391,55 @@ public class GridshellAnalysisComponent : MiteComponent
               $"{(result.BucklingConverged ? "" : ", not converged")})";
         string stack = axisOffsets == null ? "lath axes on the curves"
             : $"{layers.Distinct().Count()} layer(s) · joint eccentricity {result.Eccentricity * 1000:0.#} mm · moment equilibrium error {result.MomentEquilibriumError:E1}";
+        string nonlin = "";
+        if (nlPath != null)
+        {
+            string ending = nlPath.End switch
+            {
+                FrameAnalysis.PathEnd.LimitPoint => $"limit point at λn = {nlPath.LimitFactor:0.###} ({(nlPath.LinearFactor > 0 ? $"{nlPath.Knockdown * 100:0.#} % of the linear factor" : "no linear factor to compare")}), largest displacement {nlPath.LimitDisplacement * 1000:0.#} mm there",
+                FrameAnalysis.PathEnd.LoadReached => $"no limit point up to λ = {nlPath.FinalFactor:0.###}{(nlPath.LinearFactor > 0 ? $" ({nlPath.FinalFactor / nlPath.LinearFactor:0.##} × the linear factor)" : "")}; {(nlPath.NegativePivots > 0 ? $"{nlPath.NegativePivots} negative pivot(s) of the tangent — a bifurcation was passed on the way, the perfect path is unstable there" : "tangent stiffness positive all the way")}",
+                FrameAnalysis.PathEnd.DisplacementReached => $"stopped at λ = {nlPath.FinalFactor:0.###}: the displacement cap (a quarter of the net's size) was reached without a limit point",
+                FrameAnalysis.PathEnd.StepLimit => $"stopped after {nlPath.Steps} increments at λ = {nlPath.FinalFactor:0.###}",
+                _ => $"the iteration stopped converging at λ = {nlPath.FinalFactor:0.###} after {nlPath.Steps} increments",
+            };
+            nonlin = $"\nnonlinear path (co-rotational beams, arc-length): imperfection {nlPath.Imperfection * 1000:0.#} mm of mode 1 · {ending} · {nlPath.Steps} increments, {nlPath.Iterations} iterations · peak utilization {nlPath.Utilizations.Max():0.00} at λ = {nlPath.LoadFactors[nlPath.PeakStep]:0.###}" +
+                (double.IsNaN(nlPath.UtilizationFactor) ? "" : $" · a lath reaches the allowable stress at λ = {nlPath.UtilizationFactor:0.###}") +
+                (string.IsNullOrEmpty(nlPath.Note) ? "" : $" · {nlPath.Note}");
+        }
         DA.SetData(10, $"load {result.TotalLoad.Z / 1000:0.###} kN (vertical) · reactions {sumR.Z / 1000:0.###} kN · equilibrium error {result.EquilibriumError:E1}\n" +
             $"{result.Nodes.Length} nodes · {result.Utilization.Length} elements · {result.JointCount} joints · {result.SupportNodeCount} supports ({(supportType == 1 ? "pinned" : "fixed")}) · joints {(jointK < 0 ? "rigid" : jointK == 0 ? "hinged" : $"k = {jointK:G3} N·m/rad")} · {stack}\n" +
-            $"max displacement {result.MaxDisplacement * 1000:0.#} mm · peak utilization {result.MaxUtilization:0.00}" + families + $"\n{buck}");
+            $"max displacement {result.MaxDisplacement * 1000:0.#} mm · peak utilization {result.MaxUtilization:0.00}" + families + $"\n{buck}" + nonlin);
+
+        if (nlPath != null)
+        {
+            if (nlPath.LimitFound) DA.SetData(15, nlPath.LimitFactor);
+            var pts = new List<Point3d>(nlPath.LoadFactors.Length);
+            for (int k = 0; k < nlPath.LoadFactors.Length; k++)
+                pts.Add(new Point3d(nlPath.MaxDisplacements[k] * inv, nlPath.LoadFactors[k], nlPath.Utilizations[k]));
+            DA.SetDataList(16, pts);
+            var nlShape = new Curve?[curves.Count];
+            for (int c = 0; c < laths.Count; c++)
+            {
+                var ptsC = new List<Point3d>();
+                for (int i = 0; i < laths[c].Length; i++)
+                {
+                    Vec3d disp = nodeOf.TryGetValue((c, i), out int node) ? nlPath.PeakNodes[node] - result.Nodes[node] : Vec3d.Zero;
+                    ptsC.Add(MeshConvert.ToRhinoPoint(inv * (laths[c][i] + scale * disp)));
+                }
+                if (ptsC.Count > 1) nlShape[lathIndex[c]] = new PolylineCurve(ptsC);
+            }
+            DA.SetDataList(17, nlShape);
+            if (nlPath.LimitFound && nlPath.LimitFactor < 1.0)
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
+                    $"The nonlinear path folds at λn = {nlPath.LimitFactor:F2}, below 1: the imperfect net cannot carry this load. Stiffen the section, add supports or shorten the laths between joints.");
+            else if (nlPath.LimitFound && nlPath.LinearFactor > 0 && nlPath.Knockdown < 0.8)
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
+                    $"The imperfection of {imperfection:G3} knocks the linear buckling factor {nlPath.LinearFactor:F2} down to {nlPath.LimitFactor:F2} ({nlPath.Knockdown * 100:F0} %): the net is imperfection-sensitive; design to λn, not λ.");
+            if (nlPath.End == FrameAnalysis.PathEnd.Diverged)
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, $"The nonlinear path stopped converging at λ = {nlPath.FinalFactor:F3}; the states up to there are reported.");
+            if (imperfection > 0 && nlPath.Imperfection == 0)
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "No buckling mode is available for the imperfection (nothing in compression): the perfect geometry was traced.");
+        }
 
         if (result.BucklingFactors.Length > 0)
         {

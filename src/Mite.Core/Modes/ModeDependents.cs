@@ -75,7 +75,12 @@ public static partial class ModeCatalog
         },
         ["Lath Sweep"] = new[] { SectionDep },
         ["Lath Analysis"] = new[] { SectionDep },
-        ["Gridshell Analysis"] = new[] { SectionDep },
+        ["Gridshell Analysis"] = new[]
+        {
+            SectionDep,
+            Dep("Imperfection", "Nonlinear", 1, 0, "0 (the perfect geometry)"),
+            Dep("MaxFactor", "Nonlinear", 1, 0, "0 (automatic)"),
+        },
         ["Mite Net"] = new[] { SectionDep },
     };
 

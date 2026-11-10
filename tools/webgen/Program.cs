@@ -678,6 +678,90 @@ var sw = Stopwatch.StartNew();
             ltbTipErr, ltbTipExact, ltbLoadFactor = ltbLoad.BucklingFactors.Length > 0 ? ltbLoad.BucklingFactors[0] * L : 0, ltbLoadExact, ltbLoadMissed = ltbLoad.BucklingMissed, ltbOffFactors = ltbOff.BucklingFactors.Length };
 
     }
+    // Geometrically nonlinear path (FrameAnalysis.Nonlinear.cs: co-rotational beams, Crisfield's arc-length, the first mode as
+    // the imperfection): the fixed–free column against Timoshenko's a/(1 − P/P_cr), the shallow two-bar frame's snap-through
+    // against the exact extensible elastica of its bars (shooting), and the saddle net's imperfection sensitivity
+    {
+        double E = 11e9, L = 3.0;
+        var flat = TestMeshes.CreateQuadGrid(10, 10, 1.0).ToTriangulated();
+        Vec3d[] Seg(Vec3d p0, Vec3d p1, int n) { var pts = new Vec3d[n + 1]; for (int i = 0; i <= n; i++) pts[i] = p0 + (double)i / n * (p1 - p0); return pts; }
+        var t0 = Stopwatch.StartNew();
+        // column: flat 100 × 10 strip, 16 elements, a = 3 mm of the first mode, path to 0.9 P_cr
+        var colProfile = new LathProfile(0.1, 0.01, false);
+        double EIc = E * colProfile.SectionProperties().IA, Pcr = Math.PI * Math.PI * EIc / (4 * L * L), a = L / 1000;
+        var colStart = new Vec3d(2, 5, 0.01);
+        var col = Seg(colStart, colStart + new Vec3d(L, 0, 0), 16);
+        var colPath = FrameAnalysis.TracePath(flat, new[] { col }, null, new[] { colStart }, colProfile, Vec3d.Zero,
+            new FrameAnalysis.Options { E = E, BucklingModes = 1, BucklingTolerance = 1e-10, PointLoads = new List<(Vec3d, Vec3d)> { (col[16], new Vec3d(-1.0, 0, 0)) } },
+            new FrameAnalysis.PathOptions { Imperfection = a, MaxLoadFactor = 0.9 * Pcr, InitialLoadFactor = 0.05 * Pcr, MaxDisplacement = L });
+        double colExpected = a / (1 - 0.9) - a, colGot = colPath.MaxDisplacements[colPath.MaxDisplacements.Length - 1];
+        long colMs = t0.ElapsedMilliseconds;
+        // two-bar frame: feet clamped at (2, 2) and (4, 2), crown hinged at (3, 2.1), square 0.1 × 0.1, pushed down at the crown;
+        // exact: each bar a planar extensible elastica x′ = (1 + ε) cos θ, y′ = (1 + ε) sin θ, θ′ = M/EI, shot on the pin force
+        double ha = 1.0, hh = 0.1;
+        var sq = new LathProfile(0.1, 0.1, false);
+        double EA = E * sq.SectionProperties().Area, EI2 = E * sq.SectionProperties().IA;
+        double FrameLoad(double w)
+        {
+            double L0 = Math.Sqrt(ha * ha + hh * hh), th0 = Math.Atan2(hh, ha), xc = ha, yc = hh - w;
+            (double X, double Y) End(double Px, double Py)
+            {
+                int n = 4000; double ds = L0 / n; double x = 0, y = 0, th = th0;
+                void Rates(double X, double Y, double T, out double dx, out double dy, out double dt) { double eps = (Px * Math.Cos(T) + Py * Math.Sin(T)) / EA; dx = (1 + eps) * Math.Cos(T); dy = (1 + eps) * Math.Sin(T); dt = ((xc - X) * Py - (yc - Y) * Px) / EI2; }
+                for (int i = 0; i < n; i++)
+                {
+                    Rates(x, y, th, out double k1x, out double k1y, out double k1t);
+                    Rates(x + 0.5 * ds * k1x, y + 0.5 * ds * k1y, th + 0.5 * ds * k1t, out double k2x, out double k2y, out double k2t);
+                    Rates(x + 0.5 * ds * k2x, y + 0.5 * ds * k2y, th + 0.5 * ds * k2t, out double k3x, out double k3y, out double k3t);
+                    Rates(x + ds * k3x, y + ds * k3y, th + ds * k3t, out double k4x, out double k4y, out double k4t);
+                    x += ds / 6 * (k1x + 2 * k2x + 2 * k3x + k4x); y += ds / 6 * (k1y + 2 * k2y + 2 * k3y + k4y); th += ds / 6 * (k1t + 2 * k2t + 2 * k3t + k4t);
+                }
+                return (x, y);
+            }
+            double l = Math.Sqrt(ha * ha + yc * yc), N = EA * (l - L0) / L0, px = N * ha / l, py = N * yc / l;
+            for (int it = 0; it < 60; it++)
+            {
+                var e0 = End(px, py); double rx = e0.X - xc, ry = e0.Y - yc;
+                if (Math.Abs(rx) + Math.Abs(ry) < 1e-13 * L0) break;
+                double d = 1e-6 * Math.Max(1.0, Math.Abs(px) + Math.Abs(py));
+                var ex = End(px + d, py); var ey = End(px, py + d);
+                double j00 = (ex.X - e0.X) / d, j10 = (ex.Y - e0.Y) / d, j01 = (ey.X - e0.X) / d, j11 = (ey.Y - e0.Y) / d, det = j00 * j11 - j01 * j10;
+                px -= (j11 * rx - j01 * ry) / det; py -= (-j10 * rx + j00 * ry) / det;
+            }
+            return -2 * py;
+        }
+        double lo = 0, hi = hh, gr = (Math.Sqrt(5) - 1) / 2, x1 = hi - gr * (hi - lo), x2 = lo + gr * (hi - lo), f1 = FrameLoad(x1), f2 = FrameLoad(x2);
+        for (int it = 0; it < 60; it++) { if (f1 < f2) { lo = x1; x1 = x2; f1 = f2; x2 = lo + gr * (hi - lo); f2 = FrameLoad(x2); } else { hi = x2; x2 = x1; f2 = f1; x1 = hi - gr * (hi - lo); f1 = FrameLoad(x1); } }
+        double wLim = 0.5 * (x1 + x2), pLim = FrameLoad(wLim);
+        var foot1 = new Vec3d(2, 2, 0.01); var crown = new Vec3d(3, 2 + hh, 0.01); var foot2 = new Vec3d(4, 2, 0.01);
+        var t1 = Stopwatch.StartNew();
+        var framePath = FrameAnalysis.TracePath(flat, new[] { Seg(foot1, crown, 8), Seg(crown, foot2, 8) }, new[] { crown }, new[] { foot1, foot2 }, sq, Vec3d.Zero,
+            new FrameAnalysis.Options { E = E, BucklingModes = 0, JointRotationalStiffness = 0.0, PointLoads = new List<(Vec3d, Vec3d)> { (crown, new Vec3d(0, -1.0, 0)) } },
+            new FrameAnalysis.PathOptions { MaxLoadFactor = 3 * pLim, InitialLoadFactor = 0.05 * pLim, MaxDisplacement = 10 * hh, StopAtLimit = false, MaxSteps = 400 });
+        long frameMs = t1.ElapsedMilliseconds;
+        double frameWorst = 0; int frameStates = 0;
+        for (int k = 1; k < framePath.LoadFactors.Length; k++) { double w = framePath.MaxDisplacements[k]; if (w > 1.3 * hh) break; frameWorst = Math.Max(frameWorst, Math.Abs(framePath.LoadFactors[k] - FrameLoad(w)) / pLim); frameStates++; }
+        // the saddle net: the first mode at a 1/500 of the net's size as the imperfection, the path to its limit point
+        var (nmn, nmx) = saddle.BoundingBox();
+        double netSize = (nmx - nmn).Length, netImp = netSize / 500;
+        var t2n = Stopwatch.StartNew();
+        var netPath = FrameAnalysis.TracePath(saddle, laths, xs.Select(x => x.Point).ToList(), sup, new LathProfile(0.08, 0.012, true), new Vec3d(0, 0, -1000),
+            new FrameAnalysis.Options { BucklingModes = 1 }, new FrameAnalysis.PathOptions { Imperfection = netImp });
+        long netMs = t2n.ElapsedMilliseconds;
+        var limitLines = new List<double[][]>();
+        for (int c = 0; c < laths.Count; c++) { var l = new List<double[]>(); for (int i = 0; i < laths[c].Length; i++) { var d = nodeOf.TryGetValue((c, i), out int n) ? netPath.PeakNodes[n] - netPath.Linear.Nodes[n] : Vec3d.Zero; l.Add(P(laths[c][i] + d)); } limitLines.Add(l.ToArray()); }
+        scenes["frameLimit"] = new { original = laths.Select(l => Line(l)).ToArray(), deformed = limitLines.ToArray(), scale = 1, supports = sup.Select(P).ToArray() };
+        double? Fin(double v) => double.IsNaN(v) || double.IsInfinity(v) ? null : v;
+        numbers["nonlinear"] = new
+        {
+            colErr = Math.Abs(colGot / colExpected - 1), colSteps = colPath.Steps, colIterations = colPath.Iterations, colEnd = colPath.End.ToString(), colLinear = colPath.LinearFactor, colPcr = Pcr, colMs,
+            frameLimit = Fin(framePath.LimitFactor), frameExact = pLim, frameLimitDisp = Fin(framePath.LimitDisplacement), frameExactDisp = wLim, frameErr = Math.Abs(framePath.LimitFactor / pLim - 1), frameWorst, frameStates,
+            frameSteps = framePath.Steps, frameIterations = framePath.Iterations, frameCutbacks = framePath.Cutbacks, frameEnd = framePath.End.ToString(), frameMinLoad = framePath.LoadFactors.Where((lf, k) => framePath.MaxDisplacements[k] > framePath.LimitDisplacement).DefaultIfEmpty(0).Min(), frameReached = framePath.MaxDisplacements.Max(), frameMs,
+            netLinear = Fin(netPath.LinearFactor), netLimit = Fin(netPath.LimitFactor), netLimitFound = netPath.LimitFound, netKnockdown = Fin(netPath.Knockdown), netEnd = netPath.End.ToString(), netImperfection = netImp, netLimitDisp = Fin(netPath.LimitDisplacement),
+            netSteps = netPath.Steps, netIterations = netPath.Iterations, netCutbacks = netPath.Cutbacks, netMs, netPeakUtil = netPath.Utilizations.Max(), netFinal = netPath.FinalFactor, netNegativePivots = netPath.NegativePivots, netUtilFactor = Fin(netPath.UtilizationFactor), netLinearUtil = fr.MaxUtilization,
+            netPath = netPath.LoadFactors.Select((lf, k) => new[] { R3(netPath.MaxDisplacements[k] * 1000), R3(lf), R3(netPath.Utilizations[k]) }).ToArray(),
+        };
+    }
     // ---- Per-family profiles: the asymptotic–geodesic hybrid (Schling, Wang, Hoyer & Pottmann 2022; Schling, Wan, Wang & D'Acunto 2023)
     // 1. Closed form: two simply supported beams crossing at mid-span, pinned, P at the crossing — A upright, B flat
     //    (same 100 × 20 mm strip). δ = P / (kA + kB), k = 48 E I / L³; each lath rated with its own section modulus.

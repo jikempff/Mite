@@ -1761,6 +1761,30 @@
     "access": "item",
     "default": "true",
     "optional": true
+   },
+   {
+    "name": "Nonlinear",
+    "nick": "Nl",
+    "type": "Boolean",
+    "desc": "Geometrically nonlinear path (default false): after the linear solve the net is loaded step by step with λ × the loads on co-rotational beams (large rotations, exact equilibrium on the deformed shape) and followed through limit points by the arc-length method, with Imperfection × the first buckling mode added to the geometry first. The result is the load factor at which the imperfect net folds — the check of the linear buckling factor: λn / λ is the knock-down the imperfection and the nonlinearity take off it",
+    "access": "item",
+    "default": "false"
+   },
+   {
+    "name": "Imperfection",
+    "nick": "Im",
+    "type": "Number",
+    "desc": "Amplitude of the geometric imperfection for the nonlinear path, model units: the first linear buckling mode scaled so its largest node offset is this (span/500 … span/200 are customary), added to the geometry stress-free before the path. 0 = the perfect geometry",
+    "access": "item",
+    "default": "0.0"
+   },
+   {
+    "name": "MaxFactor",
+    "nick": "Mf",
+    "type": "Number",
+    "desc": "Load factor at which the nonlinear path stops when no limit point comes first (0 = automatic: 1.2 × the linear buckling factor, or 2 without one)",
+    "access": "item",
+    "default": "0.0"
    }
   ],
   "outputs": [
@@ -1881,6 +1905,30 @@
     "nick": "Bm",
     "type": "Curve",
     "desc": "First buckling mode: the laths displaced by the mode shape, largest node offset = Scale × 5 % of the net's size (shape only, the amplitude is arbitrary)",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "LimitFactor",
+    "nick": "λn",
+    "type": "Number",
+    "desc": "Nonlinear path: the load factor at the limit point where the imperfect net folds (null when the path reached MaxFactor without one — the net carries that much — or when Nonlinear is off)",
+    "access": "item",
+    "default": null
+   },
+   {
+    "name": "Path",
+    "nick": "Pt",
+    "type": "Point",
+    "desc": "Nonlinear path, one point per converged state: x = largest node displacement from the imperfect start (model units), y = load factor λ, z = peak utilization. Plot x against y for the load–displacement curve",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "NonlinearShape",
+    "nick": "Dn",
+    "type": "Curve",
+    "desc": "Lath curves of the state with the highest load factor on the nonlinear path — the deformed net at the limit point, or at MaxFactor — at the given display Scale (one per input curve)",
     "access": "list",
     "default": null
    }

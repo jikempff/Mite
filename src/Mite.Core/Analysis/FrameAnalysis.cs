@@ -100,8 +100,47 @@ namespace Mite.Core.Analysis;
 /// induced joint moments of Yang &amp; McGuire 1986 (members at angles carrying
 /// large torques), and warping stiffness (E I_w ≈ 0 for a thin rectangle).
 /// </summary>
-public static class FrameAnalysis
+public static partial class FrameAnalysis
 {
+    /// <summary>
+    /// The assembled frame — nodes, elements, degrees of freedom, supports,
+    /// sections, loads, joint springs — as <see cref="Compute(MeshData, IReadOnlyList{Vec3d[]}, IReadOnlyList{Vec3d}?, IReadOnlyList{Vec3d}?, IReadOnlyList{LathProfile}, Vec3d, Options?)"/>
+    /// built it, kept for the geometrically nonlinear path (<c>TracePath</c>,
+    /// FrameAnalysis.Nonlinear.cs), which re-uses the same model so that the
+    /// linear solve, the buckling factor and the nonlinear path describe one
+    /// structure.
+    /// </summary>
+    internal sealed class Model
+    {
+        public Vec3d[] Nodes = Array.Empty<Vec3d>();
+        public int[] ElemA = Array.Empty<int>(), ElemB = Array.Empty<int>(), ElemCurve = Array.Empty<int>();
+        public int Ndof;
+        public int[] TransBase = Array.Empty<int>();
+        public Dictionary<(int Node, int Curve), int> RotBase = new();
+        public List<int>[] RotBlocks = Array.Empty<List<int>>();
+        public bool[] FixedDof = Array.Empty<bool>();
+        public Vec3d[][] ElemArm = Array.Empty<Vec3d[]>();
+        public Vec3d[][] ElemRot = Array.Empty<Vec3d[]>();
+        public double[] ElemLen = Array.Empty<double>();
+        /// <summary>Lumped load at each end of an element (half the element's distributed load), per unit load factor.</summary>
+        public Vec3d[] ElemEndLoad = Array.Empty<Vec3d>();
+        /// <summary>Concentrated load at each node, per unit load factor.</summary>
+        public Vec3d[] PointLoad = Array.Empty<Vec3d>();
+        public double[] A = Array.Empty<double>(), Iy = Array.Empty<double>(), Iz = Array.Empty<double>(), J = Array.Empty<double>();
+        public double[] Wy = Array.Empty<double>(), Wz = Array.Empty<double>(), TauPerTorque = Array.Empty<double>();
+        public double E, G, AllowableStress;
+        public bool Eccentric;
+        /// <summary>Rotational springs between the rotation blocks of a non-rigid joint: (block i, block j, in-plane axes, normal, locked stiffness, normal stiffness).</summary>
+        public List<(int Bi, int Bj, Vec3d T1, Vec3d T2, Vec3d N, double KLock, double Kn)> Springs = new();
+        public int[] FreeDofs = Array.Empty<int>();
+        public int[] DofMap = Array.Empty<int>();
+        public double[] LinearSolution = Array.Empty<double>();
+        public double[] BucklingFactors = Array.Empty<double>();
+        /// <summary>Raw buckling eigenvectors in free-dof numbering, in the order of <see cref="BucklingFactors"/>.</summary>
+        public double[][] BucklingVectors = Array.Empty<double[]>();
+        public int[] SupportNodes = Array.Empty<int>();
+        public List<(int Curve, int Index)>[] NodeMap = Array.Empty<List<(int, int)>>();
+    }
 
     /// <summary>How a support point holds its node.</summary>
     public enum SupportKind
@@ -435,6 +474,20 @@ public static class FrameAnalysis
         IReadOnlyList<LathProfile> profiles,
         Vec3d loadPerUnitLength,
         Options? options = null)
+    {
+        return Compute(mesh, laths, joints, supports, profiles, loadPerUnitLength, options, out _);
+    }
+
+    /// <summary>The analysis, also handing back the assembled model for the nonlinear path.</summary>
+    internal static Result Compute(
+        MeshData mesh,
+        IReadOnlyList<Vec3d[]> laths,
+        IReadOnlyList<Vec3d>? joints,
+        IReadOnlyList<Vec3d>? supports,
+        IReadOnlyList<LathProfile> profiles,
+        Vec3d loadPerUnitLength,
+        Options? options,
+        out Model model)
     {
         options ??= new Options();
         if (profiles == null || profiles.Count != laths.Count)
@@ -801,6 +854,9 @@ public static class FrameAnalysis
         var elemLen = new double[ne];
         var elemRot = new Vec3d[ne][]; // local axes [ex, ey, ez] per element
         var elemArm = new Vec3d[ne][]; // rigid link from each end's node to the beam end (zero without offsets)
+        var elemEndLoad = new Vec3d[ne]; // lumped load at each end (kept for the nonlinear path)
+        var pointLoadAtNode = new Vec3d[nodes.Count];
+        var springs = new List<(int, int, Vec3d, Vec3d, Vec3d, double, double)>();
         var nodeRotStiff = new double[nodes.Count];
         Vec3d totalMoment = Vec3d.Zero;
 
@@ -871,6 +927,7 @@ public static class FrameAnalysis
             // load q of this lath's profile); an end on a rigid link hands
             // its node the force and the moment r × f
             Vec3d f = 0.5 * L * QOf(lc);
+            elemEndLoad[e] = f;
             for (int end = 0; end < 2; end++)
             {
                 int node = end == 0 ? elemA[e] : elemB[e];
@@ -901,6 +958,7 @@ public static class FrameAnalysis
                 for (int k = 1; k < blocks.Count; k++)
                 {
                     int bi = blocks[0], bj = blocks[k];
+                    springs.Add((bi, bj, t1, t2, nrm, kLock, kn));
                     foreach (var (axis, stiff) in new[] { (t1, kLock), (t2, kLock), (nrm, kn) })
                     {
                         if (stiff <= 0) continue;
@@ -925,6 +983,7 @@ public static class FrameAnalysis
                 int best = NearestNode(nodeGrid, nodes, pt, snap);
                 if (best < 0) best = NearestNodeBrute(nodes, pt);
                 F[transBase[best] + 0] += force.X; F[transBase[best] + 1] += force.Y; F[transBase[best] + 2] += force.Z;
+                pointLoadAtNode[best] = pointLoadAtNode[best] + force;
                 if (anchored.Contains(CFind(best))) totalMoment = totalMoment + Vec3d.Cross(nodes[best], force);
             }
         }
@@ -1087,6 +1146,7 @@ public static class FrameAnalysis
         // ---- Linear buckling: (K_e + λ K_g) φ = 0 ---------------------------
         var bucklingFactors = Array.Empty<double>();
         var bucklingModes = Array.Empty<Vec3d[]>();
+        var bucklingVectors = Array.Empty<double[]>();
         int bucklingMissed = -1, bucklingIterations = 0;
         bool bucklingConverged = false;
         if (options.BucklingModes > 0)
@@ -1170,6 +1230,7 @@ public static class FrameAnalysis
                     pos.Sort((x, y) => x.L.CompareTo(y.L));
                     if (pos.Count > options.BucklingModes) pos.RemoveRange(options.BucklingModes, pos.Count - options.BucklingModes);
                     bucklingFactors = pos.Select(x => x.L).ToArray();
+                    bucklingVectors = pos.Select(x => x.V).ToArray();
                     bucklingModes = new Vec3d[pos.Count][];
                     for (int m = 0; m < pos.Count; m++)
                     {
@@ -1199,6 +1260,17 @@ public static class FrameAnalysis
         }
 
         progress.Done();
+        model = new Model
+        {
+            Nodes = nodes.ToArray(), ElemA = elemA.ToArray(), ElemB = elemB.ToArray(), ElemCurve = elemCurve.ToArray(),
+            Ndof = ndof, TransBase = transBase, RotBase = rotBase, RotBlocks = rotBlocks, FixedDof = fixedDof,
+            ElemArm = elemArm, ElemRot = elemRot, ElemLen = elemLen, ElemEndLoad = elemEndLoad, PointLoad = pointLoadAtNode,
+            A = A, Iy = Iy, Iz = Iz, J = J, Wy = Wy, Wz = Wz, TauPerTorque = tauPerTorque,
+            E = E, G = G, AllowableStress = options.AllowableStress, Eccentric = eccentric,
+            Springs = springs, FreeDofs = freeDofs.ToArray(), DofMap = dofMap, LinearSolution = u,
+            BucklingFactors = bucklingFactors, BucklingVectors = bucklingVectors,
+            SupportNodes = supportNodes.ToArray(), NodeMap = nodeMap.ToArray(),
+        };
         return new Result(nodes.ToArray(), nodeMap.ToArray(), displacements, maxDisp,
             elemSrc.ToArray(), axial, bendY, bendZ, utilization, maxUtil, supportNodes.Count,
             torsion, supportNodes.ToArray(), reactions, totalLoad, eqErr, lathsW, jointCount, floatingCurves.OrderBy(c => c).ToArray(),

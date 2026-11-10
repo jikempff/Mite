@@ -554,6 +554,40 @@ internal static class Tests
                     && Expect(Texts(c, 10).Any(t => t.Contains("flexural–torsional")), "report names the flexural–torsional model");
             });
 
+        TestComponent("Gridshell Analysis (nonlinear path: the imperfect column amplifies as Timoshenko's a/(1 − P/P_cr))",
+            new Mite.Grasshopper.Components.GridshellAnalysisComponent(),
+            c =>
+            {
+                var plane = new Rhino.Geometry.Mesh();
+                plane.Vertices.Add(-2, -2, 0);
+                plane.Vertices.Add(2, -2, 0);
+                plane.Vertices.Add(2, 2, 0);
+                plane.Vertices.Add(-2, 2, 0);
+                plane.Faces.AddFace(0, 1, 2, 3);
+                // a flat 100 × 10 strip, 3 m, clamped at one end, pushed along its axis at the other
+                // (fixed–free Euler column), 16 elements; the first mode with a 3 mm tip offset as the
+                // imperfection, the path to 0.9 P_cr
+                SetInputs(c, (0, plane), (4, new Rhino.Geometry.Vector3d(0, 0, 0)), (7, 0.1), (8, 0.01), (9, false), (12, 3.0 / 16),
+                    (30, true), (31, 0.003), (32, 0.9 * System.Math.PI * System.Math.PI * 11e9 * (0.1 * 0.01 * 0.01 * 0.01 / 12) / (4 * 9.0)));
+                SetCurveList(c, 1, new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(-1.5, 0, 0), new Rhino.Geometry.Point3d(1.5, 0, 0)));
+                SetPointList(c, 3, new Rhino.Geometry.Point3d(-1.5, 0, 0));
+                SetPointList(c, 19, new Rhino.Geometry.Point3d(1.5, 0, 0));
+                SetVectorList(c, 20, new Rhino.Geometry.Vector3d(-1, 0, 0));
+            },
+            c =>
+            {
+                // Timoshenko & Gere 1961 §1.11: the tip offset grows to a/(1 − P/P_cr); the discrete mode as the
+                // imperfection leaves an O(h²) constant, 1.1e-3 of the growth at 0.9 P_cr with 16 elements
+                double Pcr = System.Math.PI * System.Math.PI * 11e9 * (0.1 * 0.01 * 0.01 * 0.01 / 12) / (4 * 9.0);
+                var path = Points(c, 16);
+                var last = path.LastOrDefault();
+                double expected = 0.003 / (1 - 0.9) - 0.003;
+                return Expect(path.Count > 10 && last.Y > 0.899 * Pcr && last.Y < 0.901 * Pcr, $"path of {path.Count} states ends at λ = {last.Y:F4} (0.9 P_cr = {0.9 * Pcr:F4})")
+                    && Expect(System.Math.Abs(last.X / expected - 1) < 1.5e-2, $"tip growth {last.X * 1000:F2} mm vs a/(1 − P/P_cr) − a = {expected * 1000:F2} mm")
+                    && Expect(Numbers(c, 15).Count == 0, "no limit point on the stable-symmetric column")
+                    && Expect(Texts(c, 10).Any(t => t.Contains("nonlinear path")), "report names the nonlinear path");
+            });
+
         TestComponent("Gridshell Analysis (Lateral off: the same strip reports no Euler factor)",
             new Mite.Grasshopper.Components.GridshellAnalysisComponent(),
             c =>
