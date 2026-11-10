@@ -413,7 +413,8 @@ public abstract partial class MiteComponent : GH_Component
     /// size of the region the family can fill (<paramref name="region"/>: the
     /// usable vertices, all when null).
     /// </summary>
-    protected void ReportTracing(EvenlySpacedNet.Options opts, string what, MeshProjection? proj = null, bool[]? region = null)
+    /// <param name="census">Also read the options' trace census (false when the caller reports one census per family itself).</param>
+    protected void ReportTracing(EvenlySpacedNet.Options opts, string what, MeshProjection? proj = null, bool[]? region = null, bool census = true)
     {
         if (opts.Layout == NetLayout.FillFarthest && opts.RejectedSeeds > 0)
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
@@ -426,7 +427,20 @@ public abstract partial class MiteComponent : GH_Component
         if (proj != null)
             Report(InputAdvice.Spacing(opts.ResolvedSpacing, opts.Spacing > 0, opts.ResolvedStepSize, opts.StepSize > 0,
                 proj.AverageEdgeLength, InputAdvice.RegionSize(proj.Mesh, region)));
+        if (census) ReportTracing(opts.Census, what, opts.ResolvedSpacing);
     }
+
+    /// <summary>
+    /// Says why a family came out empty, as one curve or cut short, from the
+    /// tracer's census (the step limit with the budget to set, the stub rule
+    /// with the length the longest dropped trace reached and where it ended,
+    /// a seed where no direction exists, a direction along the normal).
+    /// </summary>
+    protected void ReportTracing(TraceCensus? census, string what, double spacing = 0) =>
+        Report(InputAdvice.Tracing(census ?? new TraceCensus(), what, spacing));
+
+    /// <summary>True when any message of Warning level or above was added to this instance.</summary>
+    protected bool HasWarning() => RuntimeMessages(GH_RuntimeMessageLevel.Warning).Count > 0 || RuntimeMessages(GH_RuntimeMessageLevel.Error).Count > 0;
 
     /// <summary>Chord tolerance for sampling curves onto a mesh (0 = automatic, 2% of the average edge length).</summary>
     /// <summary>Align input (0 outside, 1 centred, 2 inside) → <see cref="Mite.Core.Fabrication.LathAlign"/>.</summary>

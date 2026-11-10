@@ -175,6 +175,14 @@ partial). Every long Mite component does the same: `AAG 63 %`, `relaxing 80 %`,
   that stop at 0.4 × Spacing from a neighbour — more even, but laths end
   mid-surface
 
+If a family comes out empty or as a single curve, the warning says why and what
+to set: "every trace was dropped as shorter than 2 × Spacing = 4 … the longest
+ran border to border after 3.14 … Lower Spacing to 1.5 or less" (the mesh is
+narrower than two Spacings across that family), or "stopped at the step limit:
+MaxSteps 3 × Step 0.05 = 0.15 per half. Set MaxSteps to 0 (automatic …) or to
+at least 40". Curves cut short by a MaxSteps you typed are counted the same way;
+leave `N` at `0` unless you want shorter laths on purpose.
+
 You get two crossing curve families that only exist where K < 0 (the `K`
 output flags those vertices). `A` is always the right-handed family and `B`
 the left-handed one: the two asymptotic curves through a point twist in

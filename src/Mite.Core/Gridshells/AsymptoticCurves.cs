@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using Mite.Core.Geometry;
+using Mite.Core.Gridshells;
 using Mite.Core.Curvature;
 
 namespace Mite.Core.Gridshells;
@@ -49,6 +50,13 @@ public static class AsymptoticCurves
 
         /// <summary>Optional progress sink: seeds traced over seeds given (stage "tracing"), 1 at the end.</summary>
         public ProgressHandler? Progress { get; set; }
+
+        /// <summary>
+        /// Filled by <see cref="Trace"/>: how every asymptotic curve ended (step limit, mesh
+        /// border, region border, a vanished field, closed), the seeds skipped,
+        /// the step budget used — read by <c>InputAdvice.Tracing</c>.
+        /// </summary>
+        public TraceCensus Census { get; } = new TraceCensus();
 
         /// <summary>
         /// Minimum crossing angle (degrees) between the two families for a
@@ -241,6 +249,10 @@ public static class AsymptoticCurves
 
         double step = TraceDefaults.ResolveStep(options.StepSize, 0, proj);
         int maxSteps = TraceDefaults.ResolveMaxSteps(options.MaxSteps, step, proj);
+        var census = options.Census;
+        census.Reset();
+        census.Step = step; census.MaxSteps = maxSteps; census.MaxStepsGiven = options.MaxSteps > 0;
+        census.AutoMaxSteps = TraceDefaults.ResolveMaxSteps(0, step, proj);
 
         var result = new List<Vec3d[]>();
         var progress = new ProgressScope(options.Progress, "tracing");
@@ -249,13 +261,16 @@ public static class AsymptoticCurves
         {
             if (options.ShouldCancel?.Invoke() == true) return result;
             progress.Report((double)done++ / Math.Max(1, total));
-            if (seed < 0 || seed >= proj.Mesh.VertexCount || !field.Exists[seed]) continue;
+            if (seed < 0 || seed >= proj.Mesh.VertexCount) continue;
+            if (!field.Exists[seed]) { census.OutsideRegion++; continue; }
 
             var line = FieldTracer.TraceBoth(proj, proj.Mesh.Vertices[seed], seed,
-                primary, secondary, field.Exists, step, maxSteps, null,
-                options.MinFieldMagnitude);
+                primary, secondary, field.Exists, step, maxSteps, null, out _, out _,
+                out TraceEnd startEnd, out TraceEnd endEnd, options.MinFieldMagnitude);
 
-            if (line.Length > 1)
+            bool kept = line.Length > 1;
+            census.Record(line, kept, startEnd, endEnd);
+            if (kept)
                 result.Add(CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses));
         }
 

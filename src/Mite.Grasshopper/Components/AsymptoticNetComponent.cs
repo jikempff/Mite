@@ -138,12 +138,15 @@ public class AsymptoticNetComponent : MiteComponent
             opts.Progress = Progress("tracing A", 0.02, 0.5);
             familyA = AsymptoticCurves.Trace(data, seeds.ToArray(), curvature, false, opts);
             opts.Progress = Progress("tracing B", 0.5, 1);
+            var censusA = opts.Census.Clone();
             familyB = AsymptoticCurves.Trace(data, seeds.ToArray(), curvature, true, opts);
             if (Cancelled())
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "Cancelled with Esc, output is partial.");
+            ReportTracing(censusA, "Family A");
+            ReportTracing(opts.Census, "Family B");
         }
 
-        if (familyA.Count == 0 && familyB.Count == 0)
+        if (familyA.Count == 0 && familyB.Count == 0 && !HasWarning())
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
                 "No asymptotic curves traced. Seeds may lie in regions of non-negative Gaussian curvature, " +
                 "or the Spacing may be too large for the anticlastic region.");

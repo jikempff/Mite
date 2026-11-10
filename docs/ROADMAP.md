@@ -753,6 +753,58 @@ truth is exact. Add each to `tests/Mite.Tests/TestMeshes.cs` and to the bench.
       the input's name in the menu while it is not used); (i) `Inspect` could
       also count degenerate faces and isolated vertices (the weld drops them
       silently today).
+      Done 2026-11-10 (session 2, B): (c) — `Gridshells/TraceCensus.cs`
+      (`TraceEnd`: StepLimit, MeshBorder, RegionBorder, FieldVanished,
+      Neighbour, Closed, Stalled, NoStart; `TraceCensus`: kept / dropped
+      counts, the ends of both kinds, the longest dropped curve with its two
+      endings, the longest kept, curves cut by the step limit, seeds with no
+      start or outside the region, geodesic directions along the normal, the
+      step budget used and the automatic one), filled by `FieldTracer.Trace`
+      and `GeodesicCurves.TraceOneFrom` through new `out TraceEnd` overloads
+      (the old ones delegate) at every call site of `EvenlySpacedNet` (fill,
+      refill, the three webs, the guide, the farthest-point fill, the geodesic
+      fill and webs), `GeodesicCurves.Trace`, `AsymptoticCurves.Trace`,
+      `CurvatureStreamlines.Trace`; `ConjugateNet.Result` carries one census
+      per family. `InputAdvice.Tracing(census, what, spacing)` says, with the
+      numbers: every trace dropped by the stub rule (2 × Spacing — Mite's own
+      rule: Jobard & Lefer 1997 keep every streamline, which is why the message
+      names it) with the longest's length and endings and the Spacing that
+      keeps curves of that length (half the longest, rounded down to two
+      digits); the same when the longest stopped at a MaxSteps the user typed,
+      with the count to set (⌈2 Spacing / Step⌉: a curve from the border has
+      one half) and the automatic budget; a fill that kept only its first
+      curve (kept whatever its length) with what happened to the candidates
+      beside it (the dominant ending) and half the first curve as the Spacing;
+      curves cut short by a typed MaxSteps (Warning) or by the automatic
+      budget (Remark: they wind round the surface); no start (the field is
+      undefined: k1 = k2 or off the region); seeds outside the region; a
+      geodesic Direction within 5° of the normal (the start tangent is the
+      mesh's choice). Wired through `ReportTracing` (every AutoSpace path) and
+      the one-by-one paths of Geodesic / Asymptotic Net and Streamlines; the
+      old generic "No curves traced" lines stay as the fallback when the census
+      has nothing to say (`HasWarning`). Measured on a half cylinder (r = 1,
+      arc π, length 10: circles 3.14, rulings 10): web at Spacing 2 → 5
+      circles traced, 0 kept, "ran border to border after 3.14", Spacing 1.5
+      suggested → 7 circles; MaxSteps 3 × Step 0.05 → "0.15 per half …
+      at least 40" → 5 rulings (automatic 615); geodesics at MaxSteps 10 ×
+      0.1 → "1 of 1 curves end at the step limit"; the radial direction →
+      "within 0° of the surface normal". Silent on 8 asymptotic fills and webs
+      of the bench, the half cylinder's conjugate net (7 / 21 curves), 9
+      closed circles (9 Closed ends). Tests `InputAdviceTracingTests` (12),
+      bench +3 (243), smoke test +1. Findings: (1) the direction field's
+      sign convention decides which principal family is D1 — on the half
+      cylinder (outward normal) the circles have k = −1 and are D2, on the
+      closed `CreateCylinder` they are D1; the tests pick by |k|. (2) A fill's
+      candidate beside the first circle can be longer than the circle (3.93
+      against 3.14) because `SnapEnds` blends the stopped end onto the
+      neighbour, so the single-curve message suggests half the first curve,
+      not half the longest dropped one. (3) `GeodesicCurves.SeedTangent`
+      silently picks n × Y for a direction along the normal; now remarked
+      (threshold 5°). Still open: (f); (g) … (i) above; (j) Asymptotic Web /
+      AAG Web / Chebyshev Net have their own tracing loops and no census yet;
+      (k) a FieldVanished ending could name the nearest umbilic (Umbilics
+      component) instead of "an umbilic or a flat zone"; (l) the Grasshopper
+      Message line could carry the kept / dropped counts of the last solve.
 - [~] Interactive seed picking (Rhino point pick button on the component)
       and a Bake that writes families to layers with their colours. Bake done
       2026-11-07 (session 3): `MiteNetGoo.BakeAll` puts the laths on

@@ -62,9 +62,9 @@ public static partial class EvenlySpacedNet
         int seed = firstSeed >= 0 && firstSeed < proj.Mesh.VertexCount
             ? firstSeed
             : DefaultSeed(proj.Mesh, mask, dirs, secondaryDirs);
-        if (seed < 0 || (mask != null && !mask[seed])) return results;
-
         Resolve(options, proj, out double spacing, out double step, out int maxSteps);
+        if (seed < 0 || (mask != null && !mask[seed])) { options.Census.OutsideRegion++; return results; }
+
         var registry = new PointRegistry(spacing);
         double dtest = StopDistance(options, spacing);
         double thinGap = Math.Max(0.5 * dtest, 0.02 * spacing);
@@ -74,13 +74,15 @@ public static partial class EvenlySpacedNet
         Vec3d[] TraceFrom(Vec3d pos, int hint)
         {
             var line = FieldTracer.TraceBoth(proj, pos, hint, dirs, secondaryDirs, mask,
-                step, maxSteps, stop, out bool startNear, out bool endNear, options.MinFieldMagnitude, null);
+                step, maxSteps, stop, out bool startNear, out bool endNear, out TraceEnd s0, out TraceEnd s1, options.MinFieldMagnitude, null);
+            options.LastStart = s0; options.LastEnd = s1;
             line = SnapEnds(proj, registry, line, startNear, endNear, spacing);
             return line.Length > 1 ? CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses) : line;
         }
 
         // the first curve is kept whatever its length (as in the neighbour fill)
         var first = TraceFrom(proj.Mesh.Vertices[seed], seed);
+        options.Census.Record(first, first.Length >= 2, options.LastStart, options.LastEnd);
         if (first.Length < 2) return results;
         results.Add(first);
         registry.AddLine(first, thinGap);
@@ -98,7 +100,9 @@ public static partial class EvenlySpacedNet
             (hit, _, _) =>
             {
                 var line = TraceFrom(hit.Point, hit.NearestVertex);
-                if (line.Length < 3 || ArcLength(line) < minLen) return null;
+                bool keep = line.Length >= 3 && ArcLength(line) >= minLen;
+                options.Census.Record(line, keep, options.LastStart, options.LastEnd);
+                if (!keep) return null;
                 registry.AddLine(line, thinGap);
                 return line;
             });

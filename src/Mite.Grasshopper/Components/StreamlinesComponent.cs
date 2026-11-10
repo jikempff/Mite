@@ -108,6 +108,7 @@ public class StreamlinesComponent : MiteComponent
             lines = CurvatureStreamlines.Trace(data, seeds.ToArray(), curvature, opts);
             if (Cancelled())
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "Cancelled with Esc, output is partial.");
+            ReportTracing(opts.Census, "Streamlines");
         }
 
         DA.SetDataList(0, MeshConvert.ToCurves(lines));

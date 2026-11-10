@@ -2914,6 +2914,68 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
     numbers["advice2"] = new { intake = intakeRow, units = unitsRow2, modes = modesRow };
 }
 
+// ---- Runtime messages, round three: why a family came out empty (TraceCensus → InputAdvice.Tracing) ----
+{
+    // half cylinder r = 1 (arc π), length 10: circles 3.14 long, rulings 10 long
+    var hc = AnalyticShapes.Grid((u, v) => new Vec3d(Math.Cos(Math.PI * u), 10 * v, Math.Sin(Math.PI * u)), 0, 1, 0, 1, 32, 100).ToTriangulated();
+    var pcH = PrincipalCurvature.Compute(hc);
+    int midH = 0; { double bd = double.MaxValue; var t = new Vec3d(0, 5, 1); for (int i = 0; i < hc.VertexCount; i++) { double d = (hc.Vertices[i] - t).LengthSquared; if (d < bd) { bd = d; midH = i; } } }
+    var circleDirs = Math.Abs(pcH.K1[midH]) > Math.Abs(pcH.K2[midH]) ? pcH.D1 : pcH.D2;
+    var rulingDirs = Math.Abs(pcH.K1[midH]) > Math.Abs(pcH.K2[midH]) ? pcH.D2 : pcH.D1;
+    // (1) a web whose every circle is shorter than 2 × Spacing: the stub rule is named with the length and the Spacing to set
+    var oStub = new EvenlySpacedNet.Options { Spacing = 2.0, Layout = NetLayout.WebBorder, WebFillGaps = false };
+    int nStub = EvenlySpacedNet.TraceField(hc, circleDirs, null, midH, oStub).Count;
+    var aStub = Mite.Core.Diagnostics.InputAdvice.Tracing(oStub.Census, "Family B", 2.0);
+    var oStubFix = new EvenlySpacedNet.Options { Spacing = aStub[0].Suggested, Layout = NetLayout.WebBorder, WebFillGaps = false };
+    int nStubFix = EvenlySpacedNet.TraceField(hc, circleDirs, null, midH, oStubFix).Count;
+    // (2) a step budget below the stub rule: MaxSteps named with the count to set
+    var oStep = new EvenlySpacedNet.Options { Spacing = 1.0, StepSize = 0.05, MaxSteps = 3, Layout = NetLayout.WebBorder, WebFillGaps = false };
+    int nStep = EvenlySpacedNet.TraceField(hc, rulingDirs, null, midH, oStep).Count;
+    var aStep = Mite.Core.Diagnostics.InputAdvice.Tracing(oStep.Census, "Family A", 1.0);
+    var oStepFix = new EvenlySpacedNet.Options { Spacing = 1.0, StepSize = 0.05, MaxSteps = (int)aStep[0].Suggested, Layout = NetLayout.WebBorder, WebFillGaps = false };
+    int nStepFix = EvenlySpacedNet.TraceField(hc, rulingDirs, null, midH, oStepFix).Count;
+    // (3) geodesics cut short by MaxSteps, one by one
+    var oGeo = new GeodesicCurves.Options { StepSize = 0.1, MaxSteps = 10 };
+    var geoCut = GeodesicCurves.Trace(hc, new[] { midH }, new[] { new Vec3d(0, 1, 0) }, oGeo);
+    var aGeo = Mite.Core.Diagnostics.InputAdvice.Tracing(oGeo.Census, "Geodesics", 0);
+    // (4) a direction along the normal
+    var oNrm = new GeodesicCurves.Options();
+    GeodesicCurves.Trace(hc, new[] { midH }, new[] { new Vec3d(0, 0, 1) }, oNrm);
+    var aNrm = Mite.Core.Diagnostics.InputAdvice.Tracing(oNrm.Census, "Geodesics", 0);
+    // (5) silence on complete families: the bench's asymptotic nets, the conjugate net of the half cylinder, closed circles
+    int loud = 0; var loudText = new List<string>();
+    foreach (var (name, mesh, sp) in new (string, MeshData, double)[] {
+        ("saddle", TestMeshes.CreateSaddle(30, 2.0), 0.15), ("hyperboloid", TestMeshes.CreateHyperboloid(), 0.25),
+        ("catenoid", TestMeshes.CreateCatenoid(), 0.2), ("Enneper 2", TestMeshes.CreateEnneper(2), 0) })
+    {
+        var pcX = PrincipalCurvature.Compute(mesh); var fX = AsymptoticCurves.ComputeDirections(pcX, mesh, 15);
+        foreach (var layout in new[] { NetLayout.Fill, NetLayout.WebBorder })
+        {
+            var oX = new EvenlySpacedNet.Options { Spacing = sp, Layout = layout };
+            EvenlySpacedNet.TraceField(mesh, fX.Family1, fX.Exists, -1, oX, fX.Family2);
+            var l = Mite.Core.Diagnostics.InputAdvice.Tracing(oX.Census, "Family A", oX.ResolvedSpacing);
+            loud += l.Count; loudText.AddRange(l.Select(x => name + " " + layout + ": " + x.Code));
+        }
+    }
+    var conjH = ConjugateNet.Trace(hc, midH, new EvenlySpacedNet.Options { Spacing = 0.5 });
+    var lConj = Mite.Core.Diagnostics.InputAdvice.Tracing(conjH.CensusA!, "Family A", 0.5).Concat(Mite.Core.Diagnostics.InputAdvice.Tracing(conjH.CensusB!, "Family B", 0.5)).ToList();
+    loud += lConj.Count; loudText.AddRange(lConj.Select(x => "conjugate: " + x.Code));
+    var cylFull = TestMeshes.CreateCylinder(1.0, 4.0, 64, 40); var pcC = PrincipalCurvature.Compute(cylFull);
+    var cDirs = Math.Abs(pcC.K1[pcC.K1.Length / 2]) > Math.Abs(pcC.K2[pcC.K2.Length / 2]) ? pcC.D1 : pcC.D2;
+    var oCirc = new EvenlySpacedNet.Options { Spacing = 0.5 };
+    int nCirc = EvenlySpacedNet.TraceField(cylFull, cDirs, null, -1, oCirc).Count;
+    var lCirc = Mite.Core.Diagnostics.InputAdvice.Tracing(oCirc.Census, "Family A", 0.5);
+    loud += lCirc.Count; loudText.AddRange(lCirc.Select(x => "circles: " + x.Code));
+    numbers["advice3"] = new
+    {
+        stub = new { curves = nStub, traced = oStub.Census.Traced, longest = R3(oStub.Census.LongestDiscarded), start = oStub.Census.LongestDiscardedStart.ToString(), end = oStub.Census.LongestDiscardedEnd.ToString(), code = aStub.Count == 1 ? aStub[0].Code : "", message = aStub.Count == 1 ? aStub[0].Message : "", suggested = aStub.Count == 1 ? aStub[0].Suggested : 0, curvesFix = nStubFix },
+        step = new { curves = nStep, traced = oStep.Census.Traced, longest = R3(oStep.Census.LongestDiscarded), code = aStep.Count == 1 ? aStep[0].Code : "", message = aStep.Count == 1 ? aStep[0].Message : "", suggested = aStep.Count == 1 ? aStep[0].Suggested : 0, auto = oStep.Census.AutoMaxSteps, curvesFix = nStepFix },
+        geo = new { curves = geoCut.Count, len = R3(geoCut.Count > 0 ? ArcLen(geoCut[0]) : 0), stepLimited = oGeo.Census.StepLimited, code = aGeo.Count == 1 ? aGeo[0].Code : "", message = aGeo.Count == 1 ? aGeo[0].Message : "" },
+        normal = new { arbitrary = oNrm.Census.ArbitraryStarts, angle = R3(oNrm.Census.WorstNormalAngle), code = aNrm.Count == 1 ? aNrm[0].Code : "", message = aNrm.Count == 1 ? aNrm[0].Message : "" },
+        silent = new { loud, loudText, conjA = conjH.FamilyA.Count, conjB = conjH.FamilyB.Count, circles = nCirc, closedEnds = oCirc.Census.AcceptedEnds[(int)TraceEnd.Closed] }
+    };
+}
+
 // ---------- Farthest-point seeding (Layout 3; Mebarki, Alliez & Devillers 2005) ----------
 {
     var t = Stopwatch.StartNew();

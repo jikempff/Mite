@@ -34,8 +34,19 @@ internal static class FieldTracer
         double stepSize, int maxSteps, bool reverse, Func<Vec3d, bool>? stopNear, out bool closedLoop,
         out bool stoppedNear, double minFieldMagnitude = 0.3, Vec3d? startDir = null)
     {
+        return Trace(proj, startPos, startHint, dirsA, dirsB, mask, stepSize, maxSteps, reverse, stopNear,
+            out closedLoop, out stoppedNear, out _, minFieldMagnitude, startDir);
+    }
+
+    /// <param name="end">Why the trace stopped (see <see cref="TraceEnd"/>).</param>
+    internal static List<Vec3d> Trace(
+        MeshProjection proj, Vec3d startPos, int startHint, Vec3d[] dirsA, Vec3d[]? dirsB, bool[]? mask,
+        double stepSize, int maxSteps, bool reverse, Func<Vec3d, bool>? stopNear, out bool closedLoop,
+        out bool stoppedNear, out TraceEnd end, double minFieldMagnitude = 0.3, Vec3d? startDir = null)
+    {
         closedLoop = false;
         stoppedNear = false;
+        end = TraceEnd.NoStart;
         var points = new List<Vec3d>();
 
         var hit = proj.ClosestPoint(startPos, startHint);
@@ -63,6 +74,7 @@ internal static class FieldTracer
         }
         if (prevDir.LengthSquared < 1e-20) return points;
         prevDir = (reverse ? -1.0 : 1.0) * prevDir.Normalized();
+        end = TraceEnd.StepLimit;
 
         Vec3d startNormal = hit.SmoothNormal;
         Vec3d initialDir = prevDir;
@@ -77,7 +89,7 @@ internal static class FieldTracer
 
         for (int step = 0; step < maxSteps; step++)
         {
-            if (mask != null && !mask[hit.NearestVertex]) break;
+            if (mask != null && !mask[hit.NearestVertex]) { end = TraceEnd.RegionBorder; break; }
 
             // Midpoint scheme: sample at the current point, walk half a step,
             // sample again, take the full step with the midpoint direction.
@@ -85,7 +97,7 @@ internal static class FieldTracer
             // (non-existent) corners contribute zero, so the trace fades out
             // smoothly at region borders instead of ending on a ragged stub.
             Vec3d d0 = SampleLineField(proj, hit, dirsA, dirsB, prevDir);
-            if (d0.Length < minFieldMagnitude) break;
+            if (d0.Length < minFieldMagnitude) { end = step == 0 ? TraceEnd.NoStart : TraceEnd.FieldVanished; break; }
             d0 = d0.Normalized();
 
             var midHit = proj.ClosestPoint(pos + 0.5 * stepSize * d0, hit.NearestVertex);
@@ -107,14 +119,15 @@ internal static class FieldTracer
                 Vec3d travel = exit - pos;
                 if (travel.LengthSquared > 1e-6 * stepSize * stepSize && Vec3d.Dot(travel.Normalized(), d1) > 0.8)
                     points.Add(exit);
+                end = TraceEnd.MeshBorder;
                 break;
             }
 
             // Stalled against a boundary
-            if ((newPos - pos).LengthSquared < 0.01 * stepSize * stepSize) break;
+            if ((newPos - pos).LengthSquared < 0.01 * stepSize * stepSize) { end = TraceEnd.Stalled; break; }
 
             // Ran into an already-traced curve
-            if (stopNear != null && stopNear(newPos)) { stoppedNear = true; break; }
+            if (stopNear != null && stopNear(newPos)) { stoppedNear = true; end = TraceEnd.Neighbour; break; }
 
             prevDir = (newPos - pos).Normalized();
             pathLength += (newPos - pos).Length;
@@ -130,6 +143,7 @@ internal static class FieldTracer
             {
                 CloseSmoothly(proj, points, closing);
                 closedLoop = true;
+                end = TraceEnd.Closed;
                 break;
             }
         }
@@ -359,13 +373,25 @@ internal static class FieldTracer
         double stepSize, int maxSteps, Func<Vec3d, bool>? stopNear, out bool startNear, out bool endNear,
         double minFieldMagnitude = 0.3, Vec3d? initialDir = null)
     {
+        return TraceBoth(proj, startPos, startHint, dirsA, dirsB, mask, stepSize, maxSteps, stopNear,
+            out startNear, out endNear, out _, out _, minFieldMagnitude, initialDir);
+    }
+
+    /// <param name="startEnd">Why the backward half (the start of the line) stopped.</param>
+    /// <param name="endEnd">Why the forward half (the end of the line) stopped; <see cref="TraceEnd.Closed"/> when the curve closed.</param>
+    internal static Vec3d[] TraceBoth(
+        MeshProjection proj, Vec3d startPos, int startHint, Vec3d[] dirsA, Vec3d[]? dirsB, bool[]? mask,
+        double stepSize, int maxSteps, Func<Vec3d, bool>? stopNear, out bool startNear, out bool endNear,
+        out TraceEnd startEnd, out TraceEnd endEnd, double minFieldMagnitude = 0.3, Vec3d? initialDir = null)
+    {
         startNear = false;
         var forward = Trace(proj, startPos, startHint, dirsA, dirsB, mask,
-            stepSize, maxSteps, false, stopNear, out bool closed, out endNear, minFieldMagnitude, initialDir);
+            stepSize, maxSteps, false, stopNear, out bool closed, out endNear, out endEnd, minFieldMagnitude, initialDir);
+        startEnd = endEnd;
         if (closed) return forward.ToArray();
 
         var backward = Trace(proj, startPos, startHint, dirsA, dirsB, mask,
-            stepSize, maxSteps, true, stopNear, out _, out startNear, minFieldMagnitude, initialDir);
+            stepSize, maxSteps, true, stopNear, out _, out startNear, out startEnd, minFieldMagnitude, initialDir);
         return Join(backward, forward);
     }
 

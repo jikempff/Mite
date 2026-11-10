@@ -271,6 +271,19 @@ public static partial class EvenlySpacedNet
         public double ResolvedSpacing { get; internal set; }
         public double ResolvedStepSize { get; internal set; }
         public int ResolvedMaxSteps { get; internal set; }
+
+        /// <summary>
+        /// Filled by every run: how the curves ended (step limit, mesh border,
+        /// region border, a vanished field, a neighbour, closed), how many were
+        /// dropped as shorter than 2 × Spacing and how the longest of those
+        /// ended, the step budget used — what <c>InputAdvice.Tracing</c> turns
+        /// into a message when a family comes out empty or cut short.
+        /// </summary>
+        public TraceCensus Census { get; } = new TraceCensus();
+
+        /// <summary>The ends of the last curve traced in this run (set by the trace closures, read by the loops that keep or drop it).</summary>
+        internal TraceEnd LastStart { get; set; }
+        internal TraceEnd LastEnd { get; set; }
     }
 
     private static double ArcLength(Vec3d[] line)
@@ -384,9 +397,9 @@ public static partial class EvenlySpacedNet
         int seed = firstSeed >= 0 && firstSeed < proj.Mesh.VertexCount
             ? firstSeed
             : DefaultSeed(proj.Mesh, mask, dirs, secondaryDirs);
-        if (seed < 0 || (mask != null && !mask[seed])) return results;
-
         Resolve(options, proj, out double spacing, out double step, out int maxSteps);
+        if (seed < 0 || (mask != null && !mask[seed])) { options.Census.OutsideRegion++; return results; }
+
         var registry = new PointRegistry(spacing);
         double dtest = StopDistance(options, spacing);
         Func<Vec3d, bool> stop = p => registry.HasPointWithin(p, dtest);
@@ -395,7 +408,9 @@ public static partial class EvenlySpacedNet
         Vec3d[] TraceFrom(Vec3d pos, int hint, Vec3d? initialDir)
         {
             var line = FieldTracer.TraceBoth(proj, pos, hint, dirs, options.LockFamily ? null : secondaryDirs, mask,
-                step, maxSteps, stop, out bool startNear, out bool endNear, options.MinFieldMagnitude, initialDir);
+                step, maxSteps, stop, out bool startNear, out bool endNear, out TraceEnd s0, out TraceEnd s1,
+                options.MinFieldMagnitude, initialDir);
+            options.LastStart = s0; options.LastEnd = s1;
             line = SnapEnds(proj, registry, line, startNear, endNear, spacing);
             return line.Length > 1 ? CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses) : line;
         }
@@ -517,9 +532,13 @@ public static partial class EvenlySpacedNet
             if (dirs[v].LengthSquared < 1e-20) return false;
             if (registry.HasPointWithin(hit.Point, clear * spacing)) return false;
             var curve = FieldTracer.TraceBoth(proj, hit.Point, v, dirs, options.LockFamily ? null : secondaryDirs, mask,
-                step, maxSteps, null, options.MinFieldMagnitude);
+                step, maxSteps, null, out _, out _, out TraceEnd s0, out TraceEnd s1, options.MinFieldMagnitude);
+            int before = curve.Length;
             curve = CutAtContact(proj, registry, curve, hit.Point, options.MergeFactor * spacing, spacing);
-            if (curve.Length < 3 || ArcLength(curve) < minLen) return false;
+            if (curve.Length < before) { s0 = s1 = TraceEnd.Neighbour; }
+            bool keep = curve.Length >= 3 && ArcLength(curve) >= minLen;
+            options.Census.Record(curve, keep, s0, s1);
+            if (!keep) return false;
             curve = CurveFairing.SmoothOnSurface(proj, curve, options.SmoothingPasses);
             results.Add(curve);
             registry.AddLine(curve, 0.02 * spacing);
@@ -640,13 +659,14 @@ public static partial class EvenlySpacedNet
         var proj = new MeshProjection(mesh);
         var results = new List<Vec3d[]>();
 
+        Resolve(options, proj, out double spacing, out double step, out int maxSteps);
         if (firstSeed < 0 || firstSeed >= proj.Mesh.VertexCount) return results;
         if (firstDir.LengthSquared < 1e-20) return results;
 
+        double normalAngle = GeodesicCurves.NormalAngle(proj, firstSeed, firstDir);
+        if (normalAngle < GeodesicCurves.NormalAngleTolerance) options.Census.RecordArbitraryStart(normalAngle);
         firstDir = GeodesicCurves.SeedTangent(proj, firstSeed, firstDir);
         if (firstDir.LengthSquared < 1e-20) return results;
-
-        Resolve(options, proj, out double spacing, out double step, out int maxSteps);
         var registry = new PointRegistry(spacing);
         double dtest = StopDistance(options, spacing);
         Func<Vec3d, bool> stop = p => registry.HasPointWithin(p, dtest);
@@ -659,8 +679,11 @@ public static partial class EvenlySpacedNet
         // finished trace, so the cut sits where the trace used to stop.
         Vec3d[] TraceFrom(Vec3d pos, int hint, Vec3d dir)
         {
-            var line = GeodesicCurves.TraceBothFrom(proj, pos, hint, dir, step, maxSteps, null, out _, out _);
+            var line = GeodesicCurves.TraceBothFrom(proj, pos, hint, dir, step, maxSteps, null, out _, out _, out TraceEnd s0, out TraceEnd s1);
+            int before = line.Length;
             line = EndGeodesicAtNeighbours(proj, registry, line, pos, dtest, spacing, false);
+            if (line.Length < before) { s0 = s1 = TraceEnd.Neighbour; }
+            options.LastStart = s0; options.LastEnd = s1;
             return line.Length > 1 ? CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses) : line;
         }
 
@@ -727,11 +750,16 @@ public static partial class EvenlySpacedNet
                 if (results.Count >= options.MaxCurves) { options.ReachedMaxCurves = true; break; }
                 if (options.ShouldCancel?.Invoke() == true) { options.Cancelled = true; break; }
                 if (registry.HasPointWithin(pos, (guided ? Math.Max(0.0, options.MergeFactor) : 0.7) * spacing)) continue;
+                TraceEnd s0 = TraceEnd.MeshBorder, s1; // a border seed starts on the border
                 var line = options.Layout == NetLayout.WebCross || guided
-                    ? GeodesicCurves.TraceBothFrom(proj, pos, hint, dir, step, maxSteps, null, out _, out _)
-                    : GeodesicCurves.TraceOneFrom(proj, pos, hint, dir, step, maxSteps, null, out _, out _).ToArray();
+                    ? GeodesicCurves.TraceBothFrom(proj, pos, hint, dir, step, maxSteps, null, out _, out _, out s0, out s1)
+                    : GeodesicCurves.TraceOneFrom(proj, pos, hint, dir, step, maxSteps, null, out _, out _, out s1).ToArray();
+                int before = line.Length;
                 line = EndGeodesicAtNeighbours(proj, registry, line, pos, options.MergeFactor * spacing, spacing, true);
-                if (line.Length < 3 || ArcLength(line) < minLen) continue;
+                if (line.Length < before) { s0 = s1 = TraceEnd.Neighbour; }
+                bool keep = line.Length >= 3 && ArcLength(line) >= minLen;
+                options.Census.Record(line, keep, s0, s1);
+                if (!keep) continue;
                 line = CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses);
                 results.Add(line);
                 registry.AddLine(line, 0.02 * spacing);
@@ -759,9 +787,13 @@ public static partial class EvenlySpacedNet
                         // normals (exact on a cylinder, where it is the rotation about the axis)
                         Vec3d d = n0.LengthSquared > 1e-20 ? GeodesicCurves.Transport(t, n0.Normalized(), n) : t - Vec3d.Dot(t, n) * n;
                         if (d.LengthSquared < 1e-20) return 0;
-                        var line = GeodesicCurves.TraceBothFrom(proj, hit.Point, v, d.Normalized(), step, maxSteps, null, out _, out _);
+                        var line = GeodesicCurves.TraceBothFrom(proj, hit.Point, v, d.Normalized(), step, maxSteps, null, out _, out _, out TraceEnd s0, out TraceEnd s1);
+                        int before = line.Length;
                         line = EndGeodesicAtNeighbours(proj, registry, line, hit.Point, options.MergeFactor * spacing, spacing, true);
-                        if (line.Length < 3 || ArcLength(line) < minLen) return 0;
+                        if (line.Length < before) { s0 = s1 = TraceEnd.Neighbour; }
+                        bool keep = line.Length >= 3 && ArcLength(line) >= minLen;
+                        options.Census.Record(line, keep, s0, s1);
+                        if (!keep) return 0;
                         line = CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses);
                         results.Add(line);
                         registry.AddLine(line, 0.02 * spacing);
@@ -779,9 +811,13 @@ public static partial class EvenlySpacedNet
             foreach (var (pos, hint, dir) in border)
             {
                 if (results.Count >= options.MaxCurves) break;
-                var half = GeodesicCurves.TraceOneFrom(proj, pos, hint, dir, step, maxSteps, null, out _, out _);
+                var half = GeodesicCurves.TraceOneFrom(proj, pos, hint, dir, step, maxSteps, null, out _, out _, out TraceEnd s1);
                 var line = EndGeodesicAtNeighbours(proj, registry, half.ToArray(), pos, dtest, spacing, false);
-                if (line.Length < 3 || ArcLength(line) < 2.0 * spacing) continue;
+                TraceEnd s0 = TraceEnd.MeshBorder;
+                if (line.Length < half.Count) { s0 = s1 = TraceEnd.Neighbour; }
+                bool keep = line.Length >= 3 && ArcLength(line) >= 2.0 * spacing;
+                options.Census.Record(line, keep, s0, s1);
+                if (!keep) continue;
                 line = CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses);
                 results.Add(line);
                 registry.AddLine(line, thinGap);
@@ -1339,6 +1375,14 @@ public static partial class EvenlySpacedNet
         opts.ResolvedSpacing = spacing;
         opts.ResolvedStepSize = step;
         opts.ResolvedMaxSteps = maxSteps;
+        var census = opts.Census;
+        census.Reset();
+        census.MinLength = opts.MinCurveLength > 0 ? opts.MinCurveLength : 2.0 * spacing;
+        census.Step = step;
+        census.MaxSteps = maxSteps;
+        census.MaxStepsGiven = opts.MaxSteps > 0;
+        census.AutoMaxSteps = TraceDefaults.ResolveMaxSteps(0, step, proj);
+        opts.LastStart = opts.LastEnd = TraceEnd.None;
     }
 
     // Shared Jobard-Lefer loop. Field mode passes traceField; geodesic mode
@@ -1369,6 +1413,7 @@ public static partial class EvenlySpacedNet
             var first = traceField != null
                 ? traceField(firstPos, firstHint, null)
                 : traceDirected!(firstPos, firstHint, firstDir);
+            opts.Census.Record(first, first.Length >= 2, opts.LastStart, opts.LastEnd);
             if (first.Length < 2) return;
 
             results.Add(first);
@@ -1434,7 +1479,9 @@ public static partial class EvenlySpacedNet
                         ? traceField(chit.Point, chit.NearestVertex, dir)
                         : traceDirected!(chit.Point, chit.NearestVertex, dir);
 
-                    if (line.Length > 2 && ArcLength(line) >= minLen)
+                    bool keep = line.Length > 2 && ArcLength(line) >= minLen;
+                    opts.Census.Record(line, keep, opts.LastStart, opts.LastEnd);
+                    if (keep)
                     {
                         results.Add(line);
                         registry.AddLine(line, thinGap);
@@ -1456,7 +1503,9 @@ public static partial class EvenlySpacedNet
         if (v < 0) break;
         var pos = proj.Mesh.Vertices[v];
         var extra = traceField != null ? traceField(pos, v, null) : traceDirected!(pos, v, firstDir);
-        if (extra.Length > 2 && ArcLength(extra) >= minLen)
+        bool keepExtra = extra.Length > 2 && ArcLength(extra) >= minLen;
+        opts.Census.Record(extra, keepExtra, opts.LastStart, opts.LastEnd);
+        if (keepExtra)
         {
             results.Add(extra);
             registry.AddLine(extra, thinGap);

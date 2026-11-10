@@ -241,6 +241,27 @@ internal static class Tests
             },
             c => Expect(CurveCount(c, 0) >= 1, $"geodesic traced, got {CurveCount(c, 0)}"));
 
+        // Runtime messages, round three (2026-11-10): a geodesic cut short by
+        // MaxSteps gets a warning that names the budget (MaxSteps 10 × Step
+        // 0.05 = 0.5 per half) and the automatic count; a direction along the
+        // normal at the seed (the sphere's radial direction) gets a remark
+        TestComponent("Geodesic Net (step limit named, direction along the normal)",
+            new Mite.Grasshopper.Components.GeodesicNetComponent(),
+            c =>
+            {
+                SetInputs(c, (0, sphere.DuplicateMesh()), (1, 0), (3, 0.05), (4, 10));
+                var v = sphere.Vertices[0];
+                SetVectorList(c, 2, new Rhino.Geometry.Vector3d(v.X, v.Y, v.Z));
+            },
+            c =>
+            {
+                var warnings = c.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Warning);
+                var remarks = c.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Remark);
+                return Expect(CurveCount(c, 0) == 1, $"one geodesic, got {CurveCount(c, 0)}")
+                    && Expect(warnings.Any(w => w.Contains("end at the step limit (MaxSteps 10 × Step 0.05 = 0.5 per half)")), "warning names the step budget: " + string.Join(" | ", warnings))
+                    && Expect(remarks.Any(r => r.Contains("of the surface normal")), "remark names the direction along the normal: " + string.Join(" | ", remarks));
+            });
+
         TestComponent("Chebyshev Net",
             new Mite.Grasshopper.Components.ChebyshevNetComponent(),
             c => SetInputs(c, (0, sphere.DuplicateMesh()), (1, 0), (3, 0.2), (4, 5), (5, 5)),

@@ -21,10 +21,19 @@ public static class ConjugateNet
         /// <summary>Curves following D2 (min curvature direction).</summary>
         public readonly List<Vec3d[]> FamilyB;
 
+        /// <summary>How the curves of each family ended (see <see cref="TraceCensus"/>); null for a result built without tracing.</summary>
+        public readonly TraceCensus? CensusA;
+        public readonly TraceCensus? CensusB;
+
         public Result(List<Vec3d[]> familyA, List<Vec3d[]> familyB)
+            : this(familyA, familyB, null, null) { }
+
+        public Result(List<Vec3d[]> familyA, List<Vec3d[]> familyB, TraceCensus? censusA, TraceCensus? censusB)
         {
             FamilyA = familyA;
             FamilyB = familyB;
+            CensusA = censusA;
+            CensusB = censusB;
         }
     }
 
@@ -46,12 +55,14 @@ public static class ConjugateNet
         if (progress != null) options.Progress = (f, _) => scopeA.Report(f);
         var familyA = EvenlySpacedNet.TraceField(mesh, curvature.D1, null, firstSeed, options);
         bool capA = options.ReachedMaxCurves, cancelA = options.Cancelled;
+        var censusA = options.Census.Clone();
         if (progress != null) options.Progress = (f, _) => scopeB.Report(f);
         var familyB = EvenlySpacedNet.TraceField(mesh, curvature.D2, null, firstSeed, options);
+        var censusB = options.Census.Clone();
         options.Progress = progress;
         // Report the run status over both families
         options.ReachedMaxCurves |= capA;
         options.Cancelled |= cancelA;
-        return new Result(familyA, familyB);
+        return new Result(familyA, familyB, censusA, censusB);
     }
 }

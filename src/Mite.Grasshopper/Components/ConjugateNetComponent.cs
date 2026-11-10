@@ -72,7 +72,9 @@ public class ConjugateNetComponent : MiteComponent
         };
 
         var net = ConjugateNet.Trace(data, firstSeed, opts);
-        ReportTracing(opts, "Conjugate net", proj);
+        ReportTracing(opts, "Conjugate net", proj, census: false);
+        ReportTracing(net.CensusA, "Family A (max curvature)", opts.ResolvedSpacing);
+        ReportTracing(net.CensusB, "Family B (min curvature)", opts.ResolvedSpacing);
         ReportGuide(opts, "Guide");
         if (spacing <= 0)
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, $"Automatic spacing: {opts.ResolvedSpacing:G4}");
@@ -81,7 +83,7 @@ public class ConjugateNetComponent : MiteComponent
         DA.SetDataList(1, MeshConvert.ToCurves(net.FamilyB));
         DA.SetData(2, new MiteNetGoo(new LathNet(data, net.FamilyA, net.FamilyB, NetKind.Conjugate, opts.ResolvedSpacing)));
 
-        if (net.FamilyA.Count == 0 && net.FamilyB.Count == 0)
+        if (net.FamilyA.Count == 0 && net.FamilyB.Count == 0 && !HasWarning())
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
                 "No curves traced. Check Spacing against the mesh size.");
     }

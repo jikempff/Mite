@@ -38,6 +38,13 @@ public static class CurvatureStreamlines
 
         /// <summary>Optional progress sink: seeds traced over seeds given (stage "tracing"), 1 at the end.</summary>
         public ProgressHandler? Progress { get; set; }
+
+        /// <summary>
+        /// Filled by <see cref="Trace"/>: how every streamline ended (step limit, mesh
+        /// border, region border, a vanished field, closed), the seeds skipped,
+        /// the step budget used — read by <c>InputAdvice.Tracing</c>.
+        /// </summary>
+        public TraceCensus Census { get; } = new TraceCensus();
     }
 
     /// <summary>
@@ -54,6 +61,10 @@ public static class CurvatureStreamlines
         var result = new List<Vec3d[]>();
         double step = TraceDefaults.ResolveStep(options.StepSize, 0, proj);
         int maxSteps = TraceDefaults.ResolveMaxSteps(options.MaxSteps, step, proj);
+        var census = options.Census;
+        census.Reset();
+        census.Step = step; census.MaxSteps = maxSteps; census.MaxStepsGiven = options.MaxSteps > 0;
+        census.AutoMaxSteps = TraceDefaults.ResolveMaxSteps(0, step, proj);
 
         var progress = new ProgressScope(options.Progress, "tracing");
         int done = 0, total = seedVertices.Length;
@@ -64,9 +75,12 @@ public static class CurvatureStreamlines
             if (seed < 0 || seed >= proj.Mesh.VertexCount) continue;
 
             var line = FieldTracer.TraceBoth(proj, proj.Mesh.Vertices[seed], seed,
-                dirs, null, null, step, maxSteps, null, options.MinFieldMagnitude);
+                dirs, null, null, step, maxSteps, null, out _, out _,
+                out TraceEnd startEnd, out TraceEnd endEnd, options.MinFieldMagnitude);
 
-            if (line.Length > 1)
+            bool kept = line.Length > 1;
+            census.Record(line, kept, startEnd, endEnd);
+            if (kept)
                 result.Add(CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses));
         }
 

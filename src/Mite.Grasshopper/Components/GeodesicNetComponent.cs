@@ -137,9 +137,10 @@ public class GeodesicNetComponent : MiteComponent
             lines = GeodesicCurves.Trace(data, seeds.ToArray(), dirs.ToArray(), opts);
             if (Cancelled())
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "Cancelled with Esc, output is partial.");
+            ReportTracing(opts.Census, "Geodesics");
         }
 
-        if (lines.Count == 0)
+        if (lines.Count == 0 && !HasWarning())
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No geodesics traced; check the seeds and directions.");
         DA.SetDataList(0, MeshConvert.ToCurves(lines));
         DA.SetData(1, new MiteNetGoo(new LathNet(data, lines, null, NetKind.Geodesic, netSpacing)));

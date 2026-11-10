@@ -44,7 +44,20 @@ public static class GeodesicCurves
 
         /// <summary>Optional progress sink: seeds traced over seeds given (stage "tracing"), 1 at the end.</summary>
         public ProgressHandler? Progress { get; set; }
+
+        /// <summary>
+        /// Filled by <see cref="Trace"/>: how every geodesic ended (step limit,
+        /// mesh border, closed), the seeds whose direction lay along the normal,
+        /// the step and step budget used — read by <c>InputAdvice.Tracing</c>.
+        /// </summary>
+        public TraceCensus Census { get; } = new TraceCensus();
     }
+
+    /// <summary>
+    /// Angle (degrees) between a requested seed direction and the surface
+    /// normal below which the start tangent is reported as arbitrary.
+    /// </summary>
+    public const double NormalAngleTolerance = 5.0;
 
     /// <summary>
     /// Traces a geodesic through each seed vertex along the corresponding
@@ -62,6 +75,10 @@ public static class GeodesicCurves
 
         double step = TraceDefaults.ResolveStep(options.StepSize, 0, proj);
         int maxSteps = TraceDefaults.ResolveMaxSteps(options.MaxSteps, step, proj);
+        var census = options.Census;
+        census.Reset();
+        census.Step = step; census.MaxSteps = maxSteps; census.MaxStepsGiven = options.MaxSteps > 0;
+        census.AutoMaxSteps = TraceDefaults.ResolveMaxSteps(0, step, proj);
 
         var progress = new ProgressScope(options.Progress, "tracing");
         for (int i = 0; i < seedVertices.Length; i++)
@@ -74,13 +91,17 @@ public static class GeodesicCurves
             Vec3d dir = directions[Math.Min(i, directions.Length - 1)];
             if (dir.LengthSquared < 1e-20) continue;
 
+            double normalAngle = NormalAngle(proj, seed, dir);
+            if (normalAngle < NormalAngleTolerance) census.RecordArbitraryStart(normalAngle);
             dir = SeedTangent(proj, seed, dir);
             if (dir.LengthSquared < 1e-20) continue;
 
             var line = TraceBothFrom(proj, proj.Mesh.Vertices[seed], seed, dir,
-                step, maxSteps, null);
+                step, maxSteps, null, out _, out _, out TraceEnd startEnd, out TraceEnd endEnd);
 
-            if (line.Length > 1)
+            bool kept = line.Length > 1;
+            census.Record(line, kept, startEnd, endEnd);
+            if (kept)
                 result.Add(CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses));
         }
 
@@ -105,11 +126,22 @@ public static class GeodesicCurves
         MeshProjection proj, Vec3d startPos, int startHint, Vec3d dir,
         double stepSize, int maxSteps, Func<Vec3d, bool>? stopNear, out bool startNear, out bool endNear)
     {
+        return TraceBothFrom(proj, startPos, startHint, dir, stepSize, maxSteps, stopNear, out startNear, out endNear, out _, out _);
+    }
+
+    /// <param name="startEnd">Why the backward half (the start of the line) stopped.</param>
+    /// <param name="endEnd">Why the forward half stopped; <see cref="TraceEnd.Closed"/> when the geodesic closed.</param>
+    internal static Vec3d[] TraceBothFrom(
+        MeshProjection proj, Vec3d startPos, int startHint, Vec3d dir,
+        double stepSize, int maxSteps, Func<Vec3d, bool>? stopNear, out bool startNear, out bool endNear,
+        out TraceEnd startEnd, out TraceEnd endEnd)
+    {
         startNear = false;
-        var forward = TraceOneFrom(proj, startPos, startHint, dir, stepSize, maxSteps, stopNear, out bool closed, out endNear);
+        var forward = TraceOneFrom(proj, startPos, startHint, dir, stepSize, maxSteps, stopNear, out bool closed, out endNear, out endEnd);
+        startEnd = endEnd;
         if (closed) return forward.ToArray();
 
-        var backward = TraceOneFrom(proj, startPos, startHint, -dir, stepSize, maxSteps, stopNear, out _, out startNear);
+        var backward = TraceOneFrom(proj, startPos, startHint, -dir, stepSize, maxSteps, stopNear, out _, out startNear, out startEnd);
         return FieldTracer.Join(backward, forward);
     }
 
@@ -131,8 +163,17 @@ public static class GeodesicCurves
         MeshProjection proj, Vec3d startPos, int startHint, Vec3d dir,
         double stepSize, int maxSteps, Func<Vec3d, bool>? stopNear, out bool closedLoop, out bool stoppedNear)
     {
+        return TraceOneFrom(proj, startPos, startHint, dir, stepSize, maxSteps, stopNear, out closedLoop, out stoppedNear, out _);
+    }
+
+    /// <param name="end">Why the trace stopped (see <see cref="TraceEnd"/>).</param>
+    internal static List<Vec3d> TraceOneFrom(
+        MeshProjection proj, Vec3d startPos, int startHint, Vec3d dir,
+        double stepSize, int maxSteps, Func<Vec3d, bool>? stopNear, out bool closedLoop, out bool stoppedNear, out TraceEnd end)
+    {
         closedLoop = false;
         stoppedNear = false;
+        end = TraceEnd.NoStart;
         var points = new List<Vec3d>();
 
         var start = proj.ClosestPoint(startPos, startHint);
@@ -143,6 +184,7 @@ public static class GeodesicCurves
         dir = TangentComponent(dir, start.SmoothNormal);
         if (dir.LengthSquared < 1e-20) return points;
         dir = dir.Normalized();
+        end = TraceEnd.StepLimit;
 
         Vec3d startNormal = start.SmoothNormal;
         Vec3d initialDir = dir;
@@ -162,7 +204,7 @@ public static class GeodesicCurves
             // before taking the full step
             var midHit = proj.ClosestPoint(pos + 0.5 * stepSize * dir, vert);
             Vec3d dMid = Transport(dir, normal, midHit.SmoothNormal);
-            if (dMid.LengthSquared < 1e-20) break;
+            if (dMid.LengthSquared < 1e-20) { end = TraceEnd.Stalled; break; }
             dMid = dMid.Normalized();
 
             Vec3d intended = pos + stepSize * dMid;
@@ -175,14 +217,15 @@ public static class GeodesicCurves
                 Vec3d clampTravel = exit - pos;
                 if (clampTravel.LengthSquared > 1e-6 * stepSize * stepSize && Vec3d.Dot(clampTravel.Normalized(), dMid) > 0.8)
                     points.Add(exit); // ahead and within 37° of the travel: never a crawl along the border
+                end = TraceEnd.MeshBorder;
                 break;
             }
 
             // Stalled against a boundary
-            if ((newPos - pos).LengthSquared < 0.01 * stepSize * stepSize) break;
+            if ((newPos - pos).LengthSquared < 0.01 * stepSize * stepSize) { end = TraceEnd.Stalled; break; }
 
             // Ran into an already-traced curve
-            if (stopNear != null && stopNear(newPos)) { stoppedNear = true; break; }
+            if (stopNear != null && stopNear(newPos)) { stoppedNear = true; end = TraceEnd.Neighbour; break; }
 
             Vec3d travel = newPos - pos;
             pathLength += travel.Length;
@@ -200,6 +243,7 @@ public static class GeodesicCurves
             {
                 FieldTracer.CloseSmoothly(proj, points, closing);
                 closedLoop = true;
+                end = TraceEnd.Closed;
                 break;
             }
 
@@ -212,7 +256,7 @@ public static class GeodesicCurves
             // turns the trace toward the tilt axis (on a 64-gon cylinder a 45°
             // helix drifted to 44.65° at step 0.02 and 42.2° at step 0.005).
             Vec3d t = Transport(dMid, midHit.SmoothNormal, hit.SmoothNormal);
-            if (t.LengthSquared < 1e-20) break;
+            if (t.LengthSquared < 1e-20) { end = TraceEnd.Stalled; break; }
             dir = t.Normalized();
         }
 
@@ -235,6 +279,17 @@ public static class GeodesicCurves
         Vec3d axis = Math.Abs(n.Y) < 0.9 ? new Vec3d(0, 1, 0) : new Vec3d(1, 0, 0);
         t = Vec3d.Cross(n, axis);
         return t.LengthSquared < 1e-20 ? Vec3d.Zero : t.Normalized();
+    }
+
+    /// <summary>Angle (degrees, 0–90) between a requested seed direction and the smooth normal at the seed vertex.</summary>
+    public static double NormalAngle(MeshProjection proj, int seedVertex, Vec3d dir)
+    {
+        if (dir.LengthSquared < 1e-20) return 90.0;
+        var hit = proj.ClosestPoint(proj.Mesh.Vertices[seedVertex], seedVertex);
+        Vec3d n = hit.SmoothNormal;
+        if (n.LengthSquared < 1e-20) return 90.0;
+        double c = Math.Abs(Vec3d.Dot(dir.Normalized(), n.Normalized()));
+        return Math.Acos(Math.Min(1.0, c)) * 180.0 / Math.PI;
     }
 
     private static Vec3d TangentComponent(Vec3d v, Vec3d normal) =>
