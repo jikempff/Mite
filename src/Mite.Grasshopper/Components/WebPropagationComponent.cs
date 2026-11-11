@@ -9,8 +9,8 @@ using Mite.Core.Gridshells;
 namespace Mite.Grasshopper.Components;
 
 /// <summary>
-/// AAG web grown from a drawn boundary strip, surface-free (Wang, Almaskin
-/// &amp; Pottmann 2025, propagation algorithms, §3.3).
+/// AAG or GGG web grown from a drawn boundary strip, surface-free (Wang,
+/// Almaskin &amp; Pottmann 2025, propagation algorithms, §3.3 and §3.1).
 /// </summary>
 public class WebPropagationComponent : MiteComponent
 {
@@ -21,7 +21,9 @@ public class WebPropagationComponent : MiteComponent
             "ruling of the strip's rectifying developable), every new row is a discrete geodesic (its osculating planes " +
             "contain the node normals), and the remaining freedom repeats the strip's triangles (Offset 0) or makes them " +
             "equilateral (Offset 1). A = U laths and B = W laths (asymptotic, upright strips), G = the rows (geodesic, flat " +
-            "strips). With AAG on, the whole web is optimised once more with fairness, as in the paper.",
+            "strips). With AAG on, the whole web is optimised once more with fairness, as in the paper. Kind 1 grows a GGG web " +
+            "instead — all three families geodesic, every lath a flat strip (the paper's §3.1): each row in closed form where the " +
+            "strip allows it, the web optimised globally after every row with Fairness and the strip softly held.",
             "Gridshells", "WebPropagation") { }
 
     public override Guid ComponentGuid => new("3B9D7F1A-6C2E-4A5B-8D43-0E7F2C9A1B64");
@@ -35,24 +37,25 @@ public class WebPropagationComponent : MiteComponent
         pManager.AddNumberParameter("Offset", "O", "Shape of the new triangles: 0 repeats the strip's own triangles at each position (constant node spacing along the asymptotic laths), > 0 asks for equilateral triangles of that height factor (1 = equilateral)", GH_ParamAccess.item, 0.0);
         pManager.AddNumberParameter("Fairness", "F", "Weight of the second differences along every new row (0 = none)", GH_ParamAccess.item, 0.01);
         pManager.AddBooleanParameter("AAG", "G", "Optimise the finished web globally (planar stars, geodesic rows, fairness) as the paper does after propagation", GH_ParamAccess.item, false);
-        pManager.AddIntegerParameter("Iterations", "It", "Iterations of the global AAG optimisation", GH_ParamAccess.item, 16);
+        pManager.AddIntegerParameter("Iterations", "It", "Iterations of the global AAG optimisation; for a GGG web, the iterations of the global optimisation after every new row (0 = the raw closed-form rows, exact but amplifying any irregularity of the strip by about 2/θ per row, θ the row's turning per edge)", GH_ParamAccess.item, 16);
+        pManager.AddIntegerParameter("Kind", "K", "0 = AAG web (geodesic rows, asymptotic U and W laths); 1 = GGG web (all three families geodesic: flat strips everywhere, Fairness 0.1 for a drawn strip, 0 for an exact one)", GH_ParamAccess.item, 0);
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddCurveParameter("A", "A", "Asymptotic laths of the U family (upright strips), one per node of the strip", GH_ParamAccess.list);
-        pManager.AddCurveParameter("B", "B", "Asymptotic laths of the W family (upright strips)", GH_ParamAccess.list);
+        pManager.AddCurveParameter("A", "A", "Laths of the U family, one per node of the strip (asymptotic, upright strips, in an AAG web; geodesic in a GGG web)", GH_ParamAccess.list);
+        pManager.AddCurveParameter("B", "B", "Laths of the W family (asymptotic in an AAG web, geodesic in a GGG web)", GH_ParamAccess.list);
         pManager.AddCurveParameter("G", "G", "The rows: geodesic laths (flat strips), the two given ones first", GH_ParamAccess.list);
         pManager.AddPointParameter("Nodes", "N", "Web nodes, row by row", GH_ParamAccess.list);
         pManager.AddMeshParameter("Quads", "Q", "The A × B quad net on the nodes (the rows are its diagonals)", GH_ParamAccess.item);
-        pManager.AddNumberParameter("Errors", "E", "Per new row: largest angle (degrees) between the row's osculating plane and the node normal — 0 for a discrete geodesic", GH_ParamAccess.list);
-        pManager.AddTextParameter("Report", "Rp", "Rows built, node count, star and geodesic errors, and — with AAG — how far the global step moved the nodes", GH_ParamAccess.item);
+        pManager.AddNumberParameter("Errors", "E", "Per new row: largest angle (degrees) between the row's osculating plane and the node normal — 0 for a discrete geodesic; for a GGG web, the largest geodesic residual at the row below after the optimisation (raw: 0)", GH_ParamAccess.list);
+        pManager.AddTextParameter("Report", "Rp", "Rows built, node count, star and geodesic errors, and — with AAG or a GGG web — how far the global step moved the nodes", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
     {
         Curve? c0 = null, c1 = null;
-        int nodes = 0, rows = 10, iterations = 16;
+        int nodes = 0, rows = 10, iterations = 16, kind = 0;
         double offset = 0, fairness = 0.01;
         bool aag = false;
         if (!DA.GetData(0, ref c0) || c0 == null) return;
@@ -63,6 +66,9 @@ public class WebPropagationComponent : MiteComponent
         DA.GetData(5, ref fairness);
         DA.GetData(6, ref aag);
         DA.GetData(7, ref iterations);
+        DA.GetData(8, ref kind);
+        bool ggg = kind == 1;
+        if (kind != 0 && kind != 1) AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, $"Kind {kind} is not a web kind: 0 = AAG, 1 = GGG. Growing an AAG web.");
 
         var v0 = RowPoints(c0, nodes);
         var v1 = RowPoints(c1, nodes);
@@ -93,21 +99,35 @@ public class WebPropagationComponent : MiteComponent
         var res = WebPropagation.Propagate(row0, row1, new WebPropagation.Options
         {
             Rows = Math.Max(0, rows), Offset = Math.Max(0, offset), Fairness = Math.Max(0, fairness), ShouldCancel = Cancelled,
+            Kind = ggg ? WebKind.Ggg : WebKind.Aag, Iterations = ggg ? Math.Max(0, iterations) : 40, StripWeight = 0.1,
         });
         foreach (var note in res.Notes) AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, note);
         if (res.Stopped != null && res.RowsBuilt < rows)
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, $"Propagation stopped after {res.RowsBuilt} of {rows} rows: {res.Stopped}. Fewer rows, a smoother strip, or Offset 1 (equilateral) usually go further.");
+        {
+            string hint = ggg && iterations <= 0
+                ? "The raw closed form amplifies the strip's irregularity by about 2/θ per row (θ = the rows' turning per edge): set Iterations above 0 for the optimised rows, or draw coarser rows."
+                : ggg ? "Fewer rows, a higher Fairness (0.1–0.3 for a drawn strip) or coarser rows usually go further."
+                : "Fewer rows, a smoother strip, or Offset 1 (equilateral) usually go further.";
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, $"Propagation stopped after {res.RowsBuilt} of {rows} rows: {res.Stopped}. {hint}");
+        }
         if (res.RowsBuilt == 0 && rows > 0) return;
 
         var web = res.Web;
         var lines = new List<string>
         {
-            $"{res.Rows.Count} rows × {row0.Length} nodes · {web.Nodes.Count} nodes · {web.A.Count} U laths, {web.B.Count} W laths · {web.Quads.Count} quads",
-            $"propagation: planar stars to {res.MaxStarError:0.###e0}°, geodesic rows to {res.MaxGeodesicError:0.###e0}° (max over the new rows)",
+            $"{(ggg ? "GGG" : "AAG")} web · {res.Rows.Count} rows × {row0.Length} nodes · {web.Nodes.Count} nodes · {web.A.Count} U laths, {web.B.Count} W laths · {web.Quads.Count} quads",
         };
+        if (ggg && iterations > 0)
+            lines.Add($"GGG: geodesic residual {res.GlobalError:0.###e0}° after the global optimisation (every lath's osculating plane through its node's normal, the U and row bisectors one) · nodes moved up to {res.GlobalMoved:G3} · {res.GlobalIterations} iterations · {res.GuessFallbacks} rows predicted first-order");
+        else if (ggg)
+            lines.Add($"GGG, raw closed form: common normal to {res.MaxStarError:0.###e0}°, osculating planes to {res.MaxGeodesicError:0.###e0}° (max over the new rows; exact by construction, unstable along the rows)");
+        else
+            lines.Add($"propagation: planar stars to {res.MaxStarError:0.###e0}°, geodesic rows to {res.MaxGeodesicError:0.###e0}° (max over the new rows)");
         List<Vec3d[]> a = web.A, b = web.B, g = web.Diagonals.Where((_, i) => web.DiagonalFamily[i] == 0).ToList();
         var nodeList = web.Nodes.ToArray();
-        if (aag)
+        if (aag && ggg)
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "AAG applies to AAG webs only (Kind 0); a GGG web is optimised after every row with Iterations.");
+        else if (aag)
         {
             var r = AagWeb.Optimize(web, new AagWeb.Options { Iterations = Math.Max(1, iterations), GeodesicFamily = 0, ShouldCancel = Cancelled });
             double moved = r.Nodes.Zip(web.Nodes, (p, q) => (p - q).Length).DefaultIfEmpty(0).Max();

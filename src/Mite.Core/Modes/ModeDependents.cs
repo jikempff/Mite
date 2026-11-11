@@ -73,6 +73,7 @@ public static partial class ModeCatalog
             Dep("Kick", "Deploy", new[] { 1, 2 }, 0.5),
             SectionDep,
         },
+        ["Web Propagation"] = new[] { Dep("Iterations", "AAG", 1, 16) },
         ["Lath Sweep"] = new[] { SectionDep },
         ["Lath Analysis"] = new[] { SectionDep },
         ["Gridshell Analysis"] = new[]

@@ -269,8 +269,13 @@ public static partial class ModeCatalog
         },
         ["Web Propagation"] = new[]
         {
-            Bool("AAG", false, O(0, "Propagated web", "Propagated"), O(1, "AAG web (optimised)", "AAG",
-                "Planar stars, geodesic rows and fairness solved globally after the propagation")),
+            new ModeInput("Kind", ModeKind.Integer, 0, new[]
+            {
+                O(0, "AAG web (geodesic rows, asymptotic laths)", ""),
+                O(1, "GGG web (every lath geodesic)", "GGG", "All three families geodesic — flat strips everywhere; optimised globally after every row"),
+            }),
+            new ModeInput("AAG", ModeKind.Boolean, 0, new[] { O(0, "Propagated web", "Propagated"), O(1, "AAG web (optimised)", "AAG",
+                "Planar stars, geodesic rows and fairness solved globally after the propagation") }, activeWhenInput: "Kind", activeWhenValue: 0),
         },
         ["Lath Strip"] = new[] { Upright(false) },
         ["Mite Net"] = new[]

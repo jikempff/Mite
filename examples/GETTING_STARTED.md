@@ -155,6 +155,17 @@ round-off; a warning names the row where the strip could not continue).
 Try it on two neighbouring meridians of a catenoid web from **Asymptotic Web**
 (`Sy` = −1 on a catenoid; two adjacent `G` diagonals with the same node count):
 the web grows on from the strip and stays an AAG web wherever it goes.
+`K` (Kind) = 1 grows a **GGG web** instead: all three families geodesic, every
+lath a flat strip. Each row is built in closed form where the strip allows it
+(a ray meeting a plane per node — exact) and the whole web is then optimised
+with `F` along all three families and the strip softly held, because the exact
+construction amplifies any irregularity of the strip by about 2/θ per row (θ
+= the rows' turning per edge): set `F` to 0.1–0.3 for a drawn strip (smooth
+rows, geodesic to a few tenths of a degree), 0 for an exact one (a lattice of
+helices on a cylinder comes back to round-off); `It` is the optimisation per
+row (0 = the raw closed form, which folds within a few rows on a drawn
+strip — the warning says so). `E` then carries the residual at the row below
+each new row and `Rp` says how far the optimisation moved the nodes.
 While a net is traced the component's Message reads `tracing A 42 %` — the
 share of the anticlastic region the curves cover so far — and hold **Esc** to
 stop at the next curve and keep what is traced (a warning says the output is

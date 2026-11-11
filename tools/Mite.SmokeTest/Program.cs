@@ -226,6 +226,25 @@ internal static class Tests
             },
             c => Expect(CurveCount(c, 0) == 7 && CurveCount(c, 2) == 8 && MeshOut(c, 4) != null && MeshOut(c, 4)!.Faces.Count == 36,
                 $"web: U={CurveCount(c, 0)}, rows={CurveCount(c, 2)}, quads={MeshOut(c, 4)?.Faces.Count ?? 0}"));
+        TestComponent("Web Propagation (GGG, cylinder helix lattice)",
+            new Mite.Grasshopper.Components.WebPropagationComponent(),
+            c =>
+            {
+                // two rows of a lattice of helices on the unit cylinder: an exact discrete GGG web (Graf & Sauer)
+                Rhino.Geometry.Polyline Row(int k)
+                {
+                    var pl = new Rhino.Geometry.Polyline();
+                    for (int j = 0; j < 8; j++) { double phi = 0.25 * j + 0.1 * k, z = 0.1 * j + 0.3 * k; pl.Add(Math.Cos(phi), Math.Sin(phi), z); }
+                    return pl;
+                }
+                SetInputs(c, (0, Row(0).ToPolylineCurve()), (1, Row(1).ToPolylineCurve()), (3, 6), (5, 0.0), (8, 1));
+            },
+            c =>
+            {
+                var errs = Numbers(c, 5);
+                return Expect(CurveCount(c, 0) == 8 && CurveCount(c, 2) == 8 && errs.Count == 6 && errs.All(e => e < 1e-6) && Texts(c, 6).Any(t => t.Contains("GGG")),
+                    $"GGG web: U={CurveCount(c, 0)}, rows={CurveCount(c, 2)}, errors={string.Join(", ", errs.Select(e => e.ToString("E1")))}");
+            });
         TestComponent("Asymptotic Web (tri-hex, 60°)",
             new Mite.Grasshopper.Components.AsymptoticWebComponent(),
             c => SetInputs(c, (0, saddle.DuplicateMesh()), (2, 0.25), (4, true), (5, 8), (9, 1), (10, 60.0)),

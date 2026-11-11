@@ -60,10 +60,13 @@ namespace Mite.Core.Gridshells;
 /// lath tools downstream take it as any other web.
 /// </para>
 /// </summary>
-public static class WebPropagation
+public static partial class WebPropagation
 {
     public class Options
     {
+        /// <summary>Which web to grow: <see cref="WebKind.Aag"/> (geodesic rows, asymptotic U and W) or <see cref="WebKind.Ggg"/> (all three families geodesic, closed form — Offset and Targets then set only the two free lath lengths per row; Fairness and TargetWeight are not used).</summary>
+        public WebKind Kind { get; set; } = WebKind.Aag;
+
         /// <summary>Rows to add after the two given ones.</summary>
         public int Rows { get; set; } = 10;
 
@@ -79,8 +82,11 @@ public static class WebPropagation
         /// <summary>Optional target positions per new row (null entries fall back to the equilateral apex).</summary>
         public IReadOnlyList<Vec3d[]?>? Targets { get; set; }
 
-        /// <summary>Levenberg–Marquardt iterations per row.</summary>
+        /// <summary>AAG: Levenberg–Marquardt iterations per row. GGG: iterations of the global optimisation (<see cref="GggWeb"/>) run after every new row, as the paper does — 0 leaves the raw closed-form rows, which are exact but amplify any irregularity of the strip by ≈ 2/θ per row (θ the row's turning per edge).</summary>
         public int Iterations { get; set; } = 40;
+
+        /// <summary>GGG only: weight holding the strip at its drawn positions during the global optimisation (0 lets it move).</summary>
+        public double StripWeight { get; set; } = 1.0;
 
         /// <summary>Stop when the largest step falls below this fraction of the row edge length.</summary>
         public double Tolerance { get; set; } = 1e-13;
@@ -90,13 +96,15 @@ public static class WebPropagation
 
     public sealed class Result
     {
+        /// <summary>The web that was grown.</summary>
+        public WebKind Kind { get; set; } = WebKind.Aag;
         /// <summary>All rows, the two given ones first.</summary>
         public List<Vec3d[]> Rows { get; } = new List<Vec3d[]>();
         /// <summary>The web: A = U laths, B = W laths, diagonal family 0 = the rows.</summary>
         public AsymptoticWeb.Result Web { get; set; } = new AsymptoticWeb.Result();
-        /// <summary>Per new row: largest angle (degrees) between the row's osculating plane and the vertex normal at its interior vertices.</summary>
+        /// <summary>Per new row: largest angle (degrees) between the row's osculating plane and the vertex normal at its interior vertices (AAG); for a GGG web, the largest angle between a vertex normal of the row below and the osculating planes of the U and W laths through it (<see cref="GggErrors"/>).</summary>
         public List<double> GeodesicError { get; } = new List<double>();
-        /// <summary>Per new row: largest angle (degrees) between an outgoing asymptotic edge and the star plane of the vertex it leaves.</summary>
+        /// <summary>Per new row: largest angle (degrees) between an outgoing asymptotic edge and the star plane of the vertex it leaves (AAG); for a GGG web, the largest angle between a vertex normal of the row below and the bisector of the U lath through it.</summary>
         public List<double> StarError { get; } = new List<double>();
         /// <summary>Per new row: Levenberg–Marquardt iterations used.</summary>
         public List<int> Iterations { get; } = new List<int>();
@@ -104,6 +112,13 @@ public static class WebPropagation
         public double MaxStarError => StarError.Count == 0 ? 0 : StarError.Max();
         /// <summary>Rows actually added.</summary>
         public int RowsBuilt { get; set; }
+        /// <summary>GGG with the global optimisation on: largest geodesic residual of the finished web (degrees, <see cref="GggWeb.ErrorDegrees"/>) and how far the optimisation moved a node in all.</summary>
+        public double GlobalError { get; set; }
+        public double GlobalMoved { get; set; }
+        /// <summary>GGG: iterations spent by the global optimisation in all.</summary>
+        public int GlobalIterations { get; set; }
+        /// <summary>GGG with the optimisation on: rows whose closed-form prediction had drifted more than half a row edge from the first-order continuation and was replaced by it before the optimisation.</summary>
+        public int GuessFallbacks { get; set; }
         /// <summary>Why the propagation stopped early (null when every row was built).</summary>
         public string? Stopped { get; set; }
         public List<string> Notes { get; } = new List<string>();
@@ -125,21 +140,72 @@ public static class WebPropagation
         }
         var prev = first.ToArray();
         var last = second.ToArray();
+        res.Kind = options.Kind;
         res.Rows.Add(prev); res.Rows.Add(last);
+        var strip0 = new[] { (Vec3d[])prev.Clone(), (Vec3d[])last.Clone() };
+        var rowNotes = new List<string>();
         for (int k = 0; k < options.Rows; k++)
         {
             if (options.ShouldCancel?.Invoke() == true) { res.Stopped = "cancelled"; break; }
             Vec3d[]? target = options.Targets != null && k < options.Targets.Count ? options.Targets[k] : null;
-            var next = NextRow(prev, last, options, target, out double geo, out int iterations, out string? why);
-            if (next == null) { res.Stopped = why; break; }
+            Vec3d[]? next;
+            string? why;
+            if (options.Kind == WebKind.Ggg && options.Iterations > 0)
+            {
+                // the paper's way: a first guess for the row, then the global optimisation. The guess is the
+                // exact closed-form row while it stays close to the first-order continuation of the strip
+                // (it does on a well-conditioned strip and on the exact lattices), the first-order one when
+                // the closed form has started to amplify the strip's irregularity (see GggWeb)
+                next = GggGuessRow(prev, last, options, target, out why);
+                if (next == null) { res.Stopped = why; break; }
+                var exactRow = GggNextRow(prev, last, options, target, out _, k == 0 ? rowNotes : null);
+                if (exactRow != null)
+                {
+                    double ell = 0;
+                    for (int j = 0; j + 1 < last.Length; j++) ell += (last[j + 1] - last[j]).Length;
+                    ell /= last.Length - 1;
+                    double far = 0;
+                    for (int j = 0; j < last.Length; j++) far = Math.Max(far, (exactRow[j] - next[j]).Length);
+                    if (far < 0.5 * ell) next = exactRow; else res.GuessFallbacks++;
+                }
+                res.Rows.Add(next);
+                var g = GggWeb.Optimize(res.Rows, new GggWeb.Options
+                {
+                    Iterations = options.Iterations, Fairness = Math.Max(0, options.Fairness), StripWeight = Math.Max(0, options.StripWeight), ShouldCancel = options.ShouldCancel,
+                    Guess = (Vec3d[])next.Clone(), GuessWeight = Math.Max(0, options.TargetWeight),
+                }, strip0);
+                res.Rows.RemoveAt(res.Rows.Count - 1);
+                res.GlobalMoved = Math.Max(res.GlobalMoved, g.Moved);
+                res.GlobalIterations += g.Iterations;
+                res.GlobalError = g.Error;
+                res.GeodesicError.Add(GggWeb.RowErrorDegrees(res.Rows.Concat(new[] { next }).ToList(), res.Rows.Count - 1));
+                res.StarError.Add(g.Error);
+                res.Iterations.Add(g.Iterations);
+                if (!Forward(prev, last, next, out why)) { res.Stopped = why; break; }
+            }
+            else if (options.Kind == WebKind.Ggg)
+            {
+                next = GggNextRow(prev, last, options, target, out why, k == 0 ? rowNotes : null);
+                if (next == null) { res.Stopped = why; break; }
+                GggErrors(prev, last, next, out double osc, out double bis);
+                res.GeodesicError.Add(osc);
+                res.StarError.Add(bis);
+                res.Iterations.Add(0);
+            }
+            else
+            {
+                next = NextRow(prev, last, options, target, out double geo, out int iterations, out why);
+                if (next == null) { res.Stopped = why; break; }
+                res.GeodesicError.Add(geo);
+                res.StarError.Add(StarErrorDegrees(prev, last, next));
+                res.Iterations.Add(iterations);
+            }
             res.Rows.Add(next);
-            res.GeodesicError.Add(geo);
-            res.StarError.Add(StarErrorDegrees(prev, last, next));
-            res.Iterations.Add(iterations);
             res.RowsBuilt++;
             prev = last; last = next;
         }
-        res.Web = BuildWeb(res.Rows);
+        res.Notes.AddRange(rowNotes);
+        res.Web = BuildWeb(res.Rows, options.Kind);
         if (res.Stopped != null) res.Notes.Add($"stopped after {res.RowsBuilt} of {options.Rows} rows: {res.Stopped}");
         return res;
     }
@@ -532,7 +598,10 @@ public static class WebPropagation
     /// B = W laths ((k, j) → (k+1, j−1)), quads (k,j) (k+1,j) (k+2,j−1) (k+1,j−1),
     /// diagonal family 0 = the rows (geodesic), family 1 = the other quad diagonals.
     /// </summary>
-    public static AsymptoticWeb.Result BuildWeb(IReadOnlyList<Vec3d[]> rows)
+    public static AsymptoticWeb.Result BuildWeb(IReadOnlyList<Vec3d[]> rows) => BuildWeb(rows, WebKind.Aag);
+
+    /// <summary>As <see cref="BuildWeb(IReadOnlyList{Vec3d[]})"/>; the kind only sets the note (a GGG web's A and B laths are geodesic too).</summary>
+    public static AsymptoticWeb.Result BuildWeb(IReadOnlyList<Vec3d[]> rows, WebKind kind)
     {
         var web = new AsymptoticWeb.Result();
         int K = rows.Count;
@@ -587,7 +656,7 @@ public static class WebPropagation
         web.Spacing = cnt > 0 ? spacing / cnt : 1;
         web.Step = web.Spacing;
         web.SymmetryOrder = 1;
-        web.Notes.Add($"propagated web: {K} rows × {n} vertices");
+        web.Notes.Add($"propagated {(kind == WebKind.Ggg ? "GGG" : "AAG")} web: {K} rows × {n} vertices");
         return web;
     }
 

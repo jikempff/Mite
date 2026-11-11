@@ -3094,6 +3094,50 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         b = r.Web.B.Select(l => Line(l)).ToArray(),
         nodes = r.Web.Nodes.Select(P).ToArray(),
     };
+    // GGG webs (§3.1): the exact closed form on a lattice of helices (an exact discrete geodesic 3-web on the
+    // cylinder, Graf & Sauer), its amplification of a 1e-9 nick, and the optimised web from the catenoid strip
+    Vec3d[] CylRow(int k, int n, double R, double aPhi, double aZ, double bPhi, double bZ)
+    {
+        var row = new Vec3d[n];
+        for (int j = 0; j < n; j++) { double phi = j * aPhi + k * bPhi, z = j * aZ + k * bZ; row[j] = new Vec3d(R * Math.Cos(phi), R * Math.Sin(phi), z); }
+        return row;
+    }
+    var tg = Stopwatch.StartNew();
+    var gggExact = WebPropagation.Propagate(CylRow(0, 9, 1, 0.25, 0.1, 0.1, 0.3), CylRow(1, 9, 1, 0.25, 0.1, 0.1, 0.3), new WebPropagation.Options { Kind = WebKind.Ggg, Rows = 5, Iterations = 0 });
+    tg.Stop();
+    double gggOff = 0, gggOsc = 0, gggBis = 0, gggSauer = 0;
+    for (int k = 2; k < gggExact.Rows.Count; k++)
+    {
+        gggOff = Math.Max(gggOff, gggExact.Rows[k].Zip(CylRow(k, 9, 1, 0.25, 0.1, 0.1, 0.3), (p, q) => (p - q).Length).Max());
+        WebPropagation.GggErrors(gggExact.Rows[k - 2], gggExact.Rows[k - 1], gggExact.Rows[k], out double o, out double bb);
+        gggOsc = Math.Max(gggOsc, o); gggBis = Math.Max(gggBis, bb);
+        for (int j = 1; j + 1 < 9; j++) gggSauer = Math.Max(gggSauer, WebPropagation.OppositeAngleError(gggExact.Rows[k - 2], gggExact.Rows[k - 1], gggExact.Rows[k], j));
+    }
+    var nicked = CylRow(1, 9, 1, 0.25, 0.1, 0.1, 0.3); nicked[4] = nicked[4] + new Vec3d(0, 0, 1e-9);
+    var gggNick = WebPropagation.Propagate(CylRow(0, 9, 1, 0.25, 0.1, 0.1, 0.3), nicked, new WebPropagation.Options { Kind = WebKind.Ggg, Rows = 12, Iterations = 0 });
+    var nickDev = new List<double>();
+    for (int k = 2; k < gggNick.Rows.Count; k++) nickDev.Add(gggNick.Rows[k].Zip(CylRow(k, 9, 1, 0.25, 0.1, 0.1, 0.3), (p, q) => (p - q).Length).Max());
+    double growth = nickDev.Count > 8 ? Math.Exp(Enumerable.Range(3, 6).Average(i => Math.Log(nickDev[i] / nickDev[i - 1]))) : 0;
+    var tg2 = Stopwatch.StartNew();
+    var gggOpt = WebPropagation.Propagate(CatRow(0, nn, nN, 8), CatRow(1, nn, nN, 8), new WebPropagation.Options { Kind = WebKind.Ggg, Rows = 10, Iterations = 16, Fairness = 0.3, StripWeight = 0.1, Offset = 1 });
+    tg2.Stop();
+    double gggTurn = 0;
+    for (int k = 2; k < gggOpt.Rows.Count; k++)
+        for (int j = 0; j < nn; j++)
+        {
+            Vec3d a1 = gggOpt.Rows[k - 1][j] - gggOpt.Rows[k - 2][j], b1 = gggOpt.Rows[k][j] - gggOpt.Rows[k - 1][j];
+            gggTurn = Math.Max(gggTurn, Math.Acos(Math.Max(-1, Math.Min(1, Vec3d.Dot(a1, b1) / (a1.Length * b1.Length)))) * 180 / Math.PI);
+            if (j >= 1 && j + 1 < nn) { a1 = gggOpt.Rows[k][j] - gggOpt.Rows[k][j - 1]; b1 = gggOpt.Rows[k][j + 1] - gggOpt.Rows[k][j]; gggTurn = Math.Max(gggTurn, Math.Acos(Math.Max(-1, Math.Min(1, Vec3d.Dot(a1, b1) / (a1.Length * b1.Length)))) * 180 / Math.PI); }
+        }
+    scenes["webPropGgg"] = Scene(gggOpt, "GGG web from the catenoid strip (optimised, Fairness 0.3)");
+    scenes["webPropGggExact"] = Scene(gggExact, "GGG closed form on a lattice of helices (exact)");
+    numbers["webPropGgg"] = new
+    {
+        exactRows = gggExact.RowsBuilt, exactOff = gggOff, exactOsc = gggOsc, exactBis = gggBis, exactSauer = gggSauer, exactMs = tg.ElapsedMilliseconds,
+        nickRows = gggNick.RowsBuilt, nickFirst = nickDev.Count > 0 ? nickDev[0] : 0, nickLast = nickDev.Count > 0 ? nickDev[nickDev.Count - 1] : 0, growth = R3(growth),
+        optRows = gggOpt.RowsBuilt, optError = gggOpt.GlobalError, optMoved = R3(gggOpt.GlobalMoved), optTurn = R3(gggTurn), optIterations = gggOpt.GlobalIterations, optFallbacks = gggOpt.GuessFallbacks, optMs = tg2.ElapsedMilliseconds,
+        optStripMoved = R3(Math.Max(gggOpt.Rows[0].Zip(CatRow(0, nn, nN, 8), (p, q) => (p - q).Length).Max(), gggOpt.Rows[1].Zip(CatRow(1, nn, nN, 8), (p, q) => (p - q).Length).Max())),
+    };
     scenes["webProp"] = Scene(rep, "catenoid strip · Offset 0 (repeat the strip's triangles)");
     scenes["webPropEqui"] = Scene(equi, "catenoid strip · Offset 1 (equilateral)");
     scenes["webPropNaive"] = new { label = "naive offset (no AAG)", strip = naive.Take(2).Select(l => Line(l)).ToArray(), rows = naive.Skip(2).Select(l => Line(l)).ToArray(), a = WebPropagation.BuildWeb(naive).A.Select(l => Line(l)).ToArray(), b = WebPropagation.BuildWeb(naive).B.Select(l => Line(l)).ToArray(), nodes = naive.SelectMany(l => l).Select(P).ToArray() };

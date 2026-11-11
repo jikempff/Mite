@@ -312,7 +312,7 @@
   "file": "WebPropagationComponent.cs",
   "name": "Web Propagation",
   "nick": "WebProp",
-  "desc": "Grows an AAG web from two neighbouring geodesic rows you draw — no surface needed, the web is the design (Wang, Almaskin & Pottmann 2025). Row by row: every node star stays planar exactly (the new vertex lies on the ruling of the strip's rectifying developable), every new row is a discrete geodesic (its osculating planes contain the node normals), and the remaining freedom repeats the strip's triangles (Offset 0) or makes them equilateral (Offset 1). A = U laths and B = W laths (asymptotic, upright strips), G = the rows (geodesic, flat strips). With AAG on, the whole web is optimised once more with fairness, as in the paper.",
+  "desc": "Grows an AAG web from two neighbouring geodesic rows you draw — no surface needed, the web is the design (Wang, Almaskin & Pottmann 2025). Row by row: every node star stays planar exactly (the new vertex lies on the ruling of the strip's rectifying developable), every new row is a discrete geodesic (its osculating planes contain the node normals), and the remaining freedom repeats the strip's triangles (Offset 0) or makes them equilateral (Offset 1). A = U laths and B = W laths (asymptotic, upright strips), G = the rows (geodesic, flat strips). With AAG on, the whole web is optimised once more with fairness, as in the paper. Kind 1 grows a GGG web instead — all three families geodesic, every lath a flat strip (the paper's §3.1): each row in closed form where the strip allows it, the web optimised globally after every row with Fairness and the strip softly held.",
   "tab": "Gridshells",
   "icon": "WebPropagation",
   "guid": "3B9D7F1A-6C2E-4A5B-8D43-0E7F2C9A1B64",
@@ -377,9 +377,17 @@
     "name": "Iterations",
     "nick": "It",
     "type": "Integer",
-    "desc": "Iterations of the global AAG optimisation",
+    "desc": "Iterations of the global AAG optimisation; for a GGG web, the iterations of the global optimisation after every new row (0 = the raw closed-form rows, exact but amplifying any irregularity of the strip by about 2/θ per row, θ the row's turning per edge)",
     "access": "item",
     "default": "16"
+   },
+   {
+    "name": "Kind",
+    "nick": "K",
+    "type": "Integer",
+    "desc": "0 = AAG web (geodesic rows, asymptotic U and W laths); 1 = GGG web (all three families geodesic: flat strips everywhere, Fairness 0.1 for a drawn strip, 0 for an exact one)",
+    "access": "item",
+    "default": "0"
    }
   ],
   "outputs": [
@@ -387,7 +395,7 @@
     "name": "A",
     "nick": "A",
     "type": "Curve",
-    "desc": "Asymptotic laths of the U family (upright strips), one per node of the strip",
+    "desc": "Laths of the U family, one per node of the strip (asymptotic, upright strips, in an AAG web; geodesic in a GGG web)",
     "access": "list",
     "default": null
    },
@@ -395,7 +403,7 @@
     "name": "B",
     "nick": "B",
     "type": "Curve",
-    "desc": "Asymptotic laths of the W family (upright strips)",
+    "desc": "Laths of the W family (asymptotic in an AAG web, geodesic in a GGG web)",
     "access": "list",
     "default": null
    },
@@ -427,7 +435,7 @@
     "name": "Errors",
     "nick": "E",
     "type": "Number",
-    "desc": "Per new row: largest angle (degrees) between the row's osculating plane and the node normal — 0 for a discrete geodesic",
+    "desc": "Per new row: largest angle (degrees) between the row's osculating plane and the node normal — 0 for a discrete geodesic; for a GGG web, the largest geodesic residual at the row below after the optimisation (raw: 0)",
     "access": "list",
     "default": null
    },
@@ -435,7 +443,7 @@
     "name": "Report",
     "nick": "Rp",
     "type": "Text",
-    "desc": "Rows built, node count, star and geodesic errors, and — with AAG — how far the global step moved the nodes",
+    "desc": "Rows built, node count, star and geodesic errors, and — with AAG or a GGG web — how far the global step moved the nodes",
     "access": "item",
     "default": null
    }

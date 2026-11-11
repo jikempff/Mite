@@ -2752,13 +2752,113 @@ Open
       with the plane that the new row defines. (4) With Offset 0 the lath
       spacing still drifts (52 % over 12 catenoid rows) because the geodesic
       condition decides the shape; the exact catenoid web stretches its own
-      U edges 2.6× over the same rings. Open: AGG (§3.2) and GGG (§3.1)
-      propagation; the guide curve of §3.2 as a `Guide` input to steer the
+      U edges 2.6× over the same rings. Open: AGG (§3.2) propagation (GGG
+      done 2026-11-11, next item); the guide curve of §3.2 as a `Guide` input to steer the
       free directions (the core `Targets` option is ready); propagation on a
       given mesh (proximity through the tangent planes, Asymptotic Web's
       `Proximity`) so the drawn strip can come from a surface; a Mite Net
       output; the web app; the paper's "approximate the first strip" (make
       a drawn first row geodesic before propagating).
+- [x] GGG propagation (Wang, Almaskin & Pottmann 2025 §3.1) — 2026-11-11
+      (session 1, G/D): Web Propagation `Kind` 1 (input 8, appended; the
+      catalogue's `AAG` is inactive for it), `WebPropagation.GggNextRow` /
+      `GggGuessRow` / `GggNormals` / `GggErrors` / `OppositeAngleError`,
+      `Gridshells/GggWeb` (the global optimisation), `GggPropagationTests`
+      (13). Read: the paper §2 (eqs. 3–6: the auxiliary unit normal n_i ⊥ the
+      tangents of two of the three curves, E_n, and n_i in every curve's
+      osculating plane, E_g; eq. 6 E_ggg; eqs. 8–11 fairness, the strip
+      approximation and the global energy with λ_fair 1e-4, λ_appro 1e-4 … 1,
+      10–20 global iterations after every propagation step), §3.1 (eq. 12
+      Sauer's equal opposite angles α0 = α1, β0 = β1, γ0 = γ1, which "may not
+      have solutions" — two cones meet in 0, 1 or 2 lines; eqs. 13–15: n_i =
+      (q0 − q1)/|q0 − q1| the inner bisector of the V curve, a U ray from p_i
+      and a W ray from p_{i−1} whose directions make n the bisector, Sauer's
+      fixed lengths l0, l1 and the new vertex as the average of the two ray
+      points; the first two vertices of a row extrapolated linearly), Table 1
+      (E_c 1e-5 … 1e-12 after the global step); Sauer 1970 §III as quoted by
+      Schling et al. 2022 §3.2 (G-nets: equal opposite angles ⟺ a common
+      principal normal); Graf & Sauer 1924 / Volk 1929 (geodesic 3-webs exist
+      on every surface of constant curvature). The reference code
+      (WebsViaPropagation) was cloned and read for the conventions.
+      Result: counting the paper's own conditions at a node of the last row
+      — n = the row's bisector (given), the U lath must have the same bisector
+      (E_n + E_g: two conditions, the outgoing U edge is the incoming one
+      reflected in the tangent plane, ũ = u − 2(u·n)n) and the W lath's
+      osculating plane must contain n (one) — each new node is the
+      intersection of a ray with a plane: three conditions, three
+      coordinates, exact, no optimisation; the paper's construction asks
+      four (both rays with fixed lengths) and averages. The two last nodes
+      of a row have no W plane and keep a free length (the strip's, the
+      equilateral side or a target); the end normals are extrapolated by
+      repeating the rotation between the two nearest interior normals
+      (exact for a row with a screw symmetry); a node where the row is
+      straight has no bisector — the fold there is free (a lattice folded
+      along a straight row is still a Sauer geodesic net) — and is
+      interpolated from the curved nodes, a wholly straight strip continued
+      without a fold. Exact typologies: a lattice of three helix families on
+      a cylinder (three parallel pencils in the development; the half-turn
+      about the normal maps each equally spaced helix onto itself reversed,
+      so every lath is a discrete geodesic with the radial normal) is
+      reproduced from its first two rows to 2e-12 over five rows for three
+      lattices (first row 1e-15; osculating planes 5e-13°, common normal
+      5e-13°, Sauer's opposite angles 1e-10°), a planar oblique lattice to
+      9e-15, a strip of cylinder generators (straight rows) continues as the
+      planar lattice to 4e-16.
+      Findings:
+      - **The exact construction is ill-conditioned**: a nick δ in a row
+        tilts that node's bisector by δ/(h θ) (h the edge, θ the row's
+        turning per edge) and the reflected U direction by twice that, so
+        the next row inherits ≈ 2δ/θ. Measured on the helix lattice (θ =
+        13.3°, 2/θ = 8.6): a 1e-9 nick grows 7.1× per row and reaches 0.5
+        after ten rows, every row still an exact GGG row (5e-13°). The
+        equal-angle form is no better: the two cones of Sauer's construction
+        meet at an angle ~θ. A finely sampled row (small θ) is therefore
+        useless as Cauchy data — the discrete form of an ill-posed Cauchy
+        problem, which is why the paper optimises globally after every step
+        and holds the strip only weakly (λ_appro down to 1e-4).
+      - A strip whose connecting chords are not geodesic (the catenoid
+        meridians of the AAG tests, chords along the asymptotic directions)
+        has a wild exact web: Sauer's angles 111° off at the first new row,
+        lath spacing drifting 7×; the paper's two-ray average is 90° off the
+        same conditions and folds as fast. Exactness per row is not a
+        quality of the web; smoothness comes only from the regularisation.
+      - The optimised mode (`Iterations` > 0): the row is predicted (the
+        closed form while it stays within half a row edge of the first-order
+        continuation, else the repeated / equilateral triangle — the Report
+        counts those rows) and the whole web is optimised: three residuals
+        per interior node (n·(âU + b̂U), n·(âU × b̂U), n·(âW × b̂W), smooth in
+        the straight-lath limit where they reduce to n ⊥ U), fairness along
+        all three families, the strip held (weight 0.1 in the component), a
+        step cap of ¼ edge against the flat valley of exact-but-wild webs,
+        central-difference Jacobians on the seven-node stencil, the sparse
+        normal equations of AGG Web. A perturbed lattice returns to 2e-13° in
+        23 iterations moving 2e-3 for a 2e-3 nick; the catenoid strip grows
+        ten smooth rows (laths and rows turning ≤ 5° at Fairness 0.1, ≤ 2° at
+        0.3) with the residual at 0.14 / 0.18°; the exact lattice at Fairness
+        0 is left alone (6e-14°, nodes moved 2e-16).
+      - **Fairness flattens**: the plane is the fairest GGG web, so with
+        fairness 0.01 the lattice start drifts 1.4 R off its cylinder after
+        twelve rows while staying geodesic to 0.08°; the paper's results are
+        regularised by their iteration count as much as by λ_fair. For a
+        drawn strip Fairness 0.1–0.3 is the working range; a curvature-
+        preserving regulariser (fair the *turning angles*, not the positions,
+        or a proximity to a target surface as in Asymptotic Web) is the next
+        thing to try.
+      Open: AGG propagation (§3.2) — counting as above gives three conditions
+      per node too (n = the asymptotic row's binormal; the U chord in the
+      tangent plane and n in U's osculating plane put the new node on a line
+      through the previous row's node, the W osculating plane picks the
+      point), so a closed form exists for *curved* asymptotic rows, but the
+      only exact discrete AGG webs at hand (Graf & Sauer's cylinder web, the
+      rulings of any developable) have straight asymptotic rows, whose
+      binormal is undefined and whose normal is then a free fold angle per
+      row — the paper's substitute normal (p_i − p_{i−n}) × (p_{i−1} − p_i) is
+      O(h) off on the cylinder; the normal has to come from the geodesic
+      laths' bisectors (Schling's G-net form, four conditions per node, least
+      squares), i.e. the AGG Web optimiser row by row. GGG targets as soft
+      terms in the optimiser (now only the free lengths of the raw mode); a
+      per-row sliding window instead of the whole web when strips get long
+      (O(K²) now, 0.2 s for 12 × 9); the web app's Web block.
 - [x] Tri-hex (midpoint) AAG web and constant crossing angle — 2026-10-31
       (session 1): `AsymptoticWeb.Result.MidChains` (the geodesic candidates
       through the lath midpoints: a topological walk that cuts one corner off
