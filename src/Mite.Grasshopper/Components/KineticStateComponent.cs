@@ -22,7 +22,8 @@ public class KineticStateComponent : MiteComponent
             "scissor angles at that fold, each lath's strain utilization and the strain energy, and a Mite Net to pass on (Lath Sweep, Net Joints, Flat Kit) — " +
             "without solving the motion again. At a solved state the reading is exact; between two states the net is interpolated, and Drift tells how far " +
             "the joint spacing is then from exact (it falls with the square of the step: raise Steps on Net Kinetics when it matters). " +
-            "Animate the Fold slider (right-click › Animate) to record the motion.",
+            "Animate the Fold slider (right-click › Animate) to record the motion. A motion solved with Flatten and Deploy is the whole assembly on one axis — the press at Fold −1 (the design) … 0 (the kit flat on the table), " +
+            "the deployment at 0 … 1 — and Stage says which operation the moment belongs to.",
             "Kinetics", "KineticState") { }
 
     public override Guid ComponentGuid => new("66D5EB75-6902-4B60-87F0-0B1644387652");
@@ -30,7 +31,7 @@ public class KineticStateComponent : MiteComponent
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddGenericParameter("Motion", "Mo", "A solved motion: Net Kinetics' Motion output", GH_ParamAccess.item);
-        pManager.AddNumberParameter("Fold", "Fo", "Where in the motion to read: 0 = the rest state, 1 = the end of a full run (clamped to the solved range)", GH_ParamAccess.item, 1.0);
+        pManager.AddNumberParameter("Fold", "Fo", "Where in the motion to read: 0 = the rest state, 1 = the end of a full run (clamped to the solved range). A motion with a press before its deployment runs from −1: the design at −1, the kit flat on the table at 0, deployed at 1", GH_ParamAccess.item, 1.0);
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
@@ -46,6 +47,7 @@ public class KineticStateComponent : MiteComponent
         pManager.AddNumberParameter("Drift", "Dr", "Largest relative change of a joint spacing at Fold: ≈ 0 at a solved state, the chord error between states", GH_ParamAccess.item);
         RegisterNetOutput(pManager, "The net at Fold (kind Kinetic, the section the motion is read with, no surface)"); // 9
         pManager.AddTextParameter("Report", "R", "Where the reading lies in the motion and what it shows", GH_ParamAccess.item);
+        pManager.AddTextParameter("Stage", "Sg", "The operation the fold belongs to (appended 2026-11-11): \"press\" or \"deployment\" of an assembly solved with Flatten and Deploy, \"motion\" for a plain run — and how far through it, as \"press 60 %\"", GH_ParamAccess.item); // 11
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -65,6 +67,8 @@ public class KineticStateComponent : MiteComponent
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, $"Fold {fold:0.###} is outside the solved run ({motion.FirstFold:0.##} … {motion.LastFold:0.##}): read at the nearest end.");
         var st = motion.At(fold, out int bracket, out double t);
         double drift = motion.SpacingDrift(st);
+        var stage = motion.StageAt(fold);
+        bool sequence = motion.Stages.Count > 1;
 
         var polys = net.LathPolylines(st);
         var outA = new List<Curve>(); var outB = new List<Curve>();
@@ -81,6 +85,12 @@ public class KineticStateComponent : MiteComponent
 
         var sb = new StringBuilder();
         sb.Append($"Kinetic State at Fold {st.Fold:0.###}: ");
+        if (sequence)
+        {
+            // the operation this moment belongs to, and the meeting folds named (Agrawala et al. 2003: one operation per step)
+            string where = stage.Fraction(st.Fold) <= 0 ? "start" : stage.Fraction(st.Fold) >= 1 ? "end" : $"{stage.Fraction(st.Fold):P0} through it";
+            sb.Append($"{stage.Name} ({where}; the motion is {string.Join(" then ", motion.Stages.Select(g => $"{g.Name} at Fold {g.FirstFold:0.##} … {g.LastFold:0.##}"))}), ");
+        }
         sb.AppendLine(t == 0
             ? $"solved state {bracket} of {motion.States.Count} (exact)"
             : $"between solved states {bracket} and {bracket + 1} of {motion.States.Count} ({t:P0} of the step), joint spacing drift {drift:E1}");
@@ -111,5 +121,6 @@ public class KineticStateComponent : MiteComponent
         var polysB = polys.Skip(net.CountA).ToList();
         DA.SetData(9, new MiteNetGoo(new LathNet(null, polysA, polysB, NetKind.Kinetic, net.Scale, profile, profile)));
         DA.SetData(10, sb.ToString().TrimEnd());
+        DA.SetData(11, $"{stage.Name} {stage.Fraction(st.Fold):P0}");
     }
 }

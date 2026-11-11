@@ -46,8 +46,9 @@ where they overlap
    singular node alone does not deploy it, see E; speed done 2026-11-07:
    the block LDLᵀ, press + deploy 18 → 3.3 s natively on 451 nodes, see E;
    the deployment in the browser — 2026-11-09, the app's *deploy from flat*
-   drive, see C); next: strain colouring per state, the design-angle
-   deployment in the bench's 3D viewer, the physical prototype dimensions.
+   drive, see C; the assembly as one motion — press and deployment on one
+   fold axis in Kinetic State and the bench — 2026-11-11, see C); next: the
+   physical prototype dimensions, the press states in the app's deploy drive.
 6. The kit to build it (done 1.3.1: Flat Kit — flat assembly 1 : 1, strips
    with slots / holes / hub on laser sheets, deployment sequence, cut list,
    SVG / DXF / CSV); next: a physical prototype of the 3-fold Enneper to
@@ -1087,12 +1088,75 @@ remains the self-test review page.
         the seconds; natively the 451-node kit takes 2.6 s to press and 10.1 s
         to deploy with the 1.6.0 envelope solver (the unmerged 11-07b block
         LDLᵀ patch measured 0.9 + 2.4 s on the same motion).
-      Open: the deployment in the bench's 3D viewer with the design-angle
-      drive (the bench's scene still plays the 90° one); the kick and the
-      target as app controls (0.5 and the design angles are fixed); the
-      press + deploy as one `KineticMotion` so Kinetic State can read it;
-      the AEI and Automation in Construction papers' full texts (stage
-      definitions, actuation forces) once reachable.
+      Open: the kick and the target as app controls (0.5 and the design
+      angles are fixed); the AEI and Automation in Construction papers' full
+      texts (stage definitions, actuation forces) once reachable. Done
+      2026-11-11 (session 2, B / C): the bench's *flat kit* scene plays the
+      design-angle drive, and the press before it, as one motion (next item);
+      the app's deploy drive could carry the press states before its flat
+      kit the same way (its slider then runs −1 … 1) — listed under E.
+- [x] The assembly as one motion — 2026-11-11 (session 2, B / C; José's
+      priority 3, "the deployment in the bench's 3D viewer" and the press +
+      deploy as one `KineticMotion`). Core `KineticMotion.Sequence(net,
+      strain, (name, states)…)`, `Stages`, `StageAt`, `Stage.Fraction`
+      (additions; the plain constructor is a one-stage motion named "motion").
+      The stages keep their own fold spacing and lie end to end with the last
+      at 0 … 1 — a press before a deployment at −1 (the design) … 0 (the kit on
+      the table), the deployment at 0 … 1 exactly as it read alone, so saved
+      definitions reading Fold 0 … 1 see nothing change; at a meeting fold
+      the later state is read (Fold 0 = Net Kinetics' state 0, the kit settled
+      on the table after its kick; the kit as pressed is just below 0). Net
+      Kinetics builds the sequence when Flatten and Deploy are on and names
+      the ranges in its Report; Kinetic State's Report names the stage and
+      how far through it the fold is, and an appended `Stage` text output
+      (11) says "press 50 %" / "deployment 100 %" for panels. Bench: the
+      *flat kit* scene on Net Kinetics plays the sequence with the
+      design-angle drive (what the kit is built for: rms 0.047 × spacing vs
+      0.070 with 90°; the 90° numbers stay in the self-tests), the design
+      dashed under the deployed kit; `kinSequence` numbers on the Kinetic
+      State card. Literature: Tversky, Morrison & Bétrancourt 2002 (IJHCS 57,
+      247–262: the apprehension principle — "the structure and content of the
+      external representation should be readily and accurately perceived and
+      comprehended"; "even when actual motion is smooth and continuous,
+      people may conceive of it as composed of discrete steps"; stopping,
+      starting and replaying an animation allows reinspection; animations
+      are "often too complex or too fast to be accurately perceived"),
+      Agrawala, Phan, Heiser, Haymaker, Klingner, Hanrahan & Tversky 2003
+      (SIGGRAPH, *Designing effective step-by-step assembly instructions*:
+      a hierarchy of operations, step-by-step diagrams preferred over one
+      diagram of all operations, one significant part per step, visibility
+      of what each step adds), Mayer & Chandler 2001 (J. Educ. Psych. 93:
+      learner-paced segments — the segmenting principle). Hence: one axis
+      the user scrubs (not two motions to wire, not one blended run), the
+      stages visible on it and named at every moment, the meeting fold at 0
+      so the deployment's own numbers stay where they were. Measured
+      (`KineticMotionSequenceTests`, 4 tests, 6 s; bench +2): two exact
+      hyperboloid runs (β 20 → 40°, 40 → 70°) laid end to end read the closed
+      form to 1e-12 at −1, −0.5, 0⁻, 0, 2/3 and 1, the meeting fold reads the
+      deployment's first state, −0.125 is the chord between the press's
+      states 3 and 4 (t = 0.5, error 1e-3 … 1e-2, drift < 1e-3), partial runs
+      keep their spacing (0 … 0.6 → −0.6 … 0), three stages stack, a
+      one-state stage has zero span; the 3-fold Enneper kit (451 nodes): press
+      9 states, deployment 11, the settled design at −1 (nodes rms 0.016 ×
+      spacing off the design), the kit just below 0 at height 2.9e-4 ×
+      spacing, the kit settled after its kick at 0 at 0.50 (on the bench's
+      exactly flat kit the settle takes the kick out again: 1e-3), the web at
+      1 at pairwise rms
+      0.042 × spacing, the press monotone in height, chords drifting ≤ 1.7e-2
+      (8 press steps), the elastic reading on every stage. Finding: what
+      Fold 0 of a kicked deployment holds depends on the start — Net
+      Kinetics' state 0 is the kicked kit settled at fold 0, which on the
+      pressed kit (3e-5 of height left) keeps the kick (0.5 × spacing out of
+      plane) and on a kit made exactly flat (the bench, the app) settles back
+      to 1e-3 × spacing before the first drive step lifts it; preferring the
+      earlier state at the meeting fold would have changed what existing
+      definitions read at 0, so the later one is read and the press's last
+      state (the kit as pressed) sits just below 0. Open: the
+      web app's deploy drive with the press states before the flat kit; a
+      stage-boundary tick on the Grasshopper slider (a value list with −1 /
+      0 / 1 attached by the mode-menu machinery); Kinetic State reading the
+      press's rest state (−1) as the design's settled state is a chord of
+      the press — `Steps` on Net Kinetics applies to both stages.
 - [ ] App: run `tools/web-smoke.js` from `tools/build-web.sh` (needs a
       Playwright install on the deploying machine).
 - [ ] Bench to reuse the app's typologies once the shape generators are
@@ -2530,7 +2594,10 @@ Plan
       the kick, which would also give the branch tangent at any bifurcation
       along a motion; the scissor drive on a chosen ring of joints (a hub
       motor) and the actuation force along the drive (gradient of Π); gravity
-      as a linear potential instead of the quadratic `GroundWeight`.
+      as a linear potential instead of the quadratic `GroundWeight`; the
+      press states before the flat kit in the app's deploy drive, as the
+      `KineticMotion.Sequence` of 2026-11-11 gives Grasshopper and the bench
+      (its slider would run −1 … 1 and the status line name the stage).
 - [ ] Then the design side of Wan et al.: given a target family of surfaces
       (open/closed canopy), find the net whose motion passes through both —
       alternate the kinetic solve with the layout solve.

@@ -1104,6 +1104,7 @@ internal static class Tests
         // the bake lands on Mite::A / Mite::B in the family colours for the application's viewport background
         Check("Mite Net preview hides the duplicate outputs; bake to layers Mite::A / Mite::B", NetPreviewAndBake());
         Check("Net Kinetics → Motion → Kinetic State (one moment of the motion)", KineticStateWire());
+        Check("Net Kinetics (Flatten + Deploy) → Motion → Kinetic State: the assembly on one axis, Stage output", KineticAssemblyWire());
         Check("Kinetic Supports / Drivers → Mechanism Modes and Net Kinetics (same as direct inputs)", KineticSetupWire());
         // Mode menus (ROADMAP B): the catalogue names live inputs of the right type and default
         Check("Mode menus: every catalogued input exists with its type and default", ModesMatch());
@@ -1159,6 +1160,54 @@ internal static class Tests
         Console.WriteLine();
         Console.WriteLine($"=== {_passed} passed, {_failed} failed ===");
         return _failed == 0 ? 0 : 1;
+    }
+
+    // Net Kinetics with Flatten and Deploy 1 → Motion → Kinetic State: the Motion is the assembly on one axis — the press
+    // at Fold −1 … 0 (nothing moves: the lattice is flat already), the deployment to 60° at 0 … 1; Stage (output 11,
+    // appended 2026-11-11) names the operation and how far through it the fold is
+    private static bool KineticAssemblyWire()
+    {
+        try
+        {
+            var doc = new Grasshopper.Kernel.GH_Document();
+            var kin = new Mite.Grasshopper.Components.NetKineticsComponent();
+            var state = new Mite.Grasshopper.Components.KineticStateComponent();
+            doc.AddObject(kin, false); doc.AddObject(state, false);
+            SetCurveList(kin, 0,
+                new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(0, 0, 0), new Rhino.Geometry.Point3d(2, 0, 0)),
+                new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(0, 1, 0), new Rhino.Geometry.Point3d(2, 1, 0)),
+                new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(0, 2, 0), new Rhino.Geometry.Point3d(2, 2, 0)));
+            SetCurveList(kin, 1,
+                new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(0, 0, 0), new Rhino.Geometry.Point3d(0, 2, 0)),
+                new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(1, 0, 0), new Rhino.Geometry.Point3d(1, 2, 0)),
+                new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(2, 0, 0), new Rhino.Geometry.Point3d(2, 2, 0)));
+            SetPointList(kin, 2, new Rhino.Geometry.Point3d(0, 0, 0));
+            SetInputs(kin, (8, 4), (25, true), (27, 1), (28, 60.0), (29, 0.0));
+            state.Params.Input[0].AddSource(kin.Params.Output[18]);
+            kin.CollectData(); kin.ComputeData();
+            if (kin.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Error).Count > 0) return Expect(false, "no error on Net Kinetics: " + kin.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Error)[0]);
+            string report = Texts(kin, 11).FirstOrDefault() ?? "";
+            bool said = report.Contains("Motion output: the press at Fold −1") && report.Contains("then the deployment at 0");
+            // Fold −0.5: half through the press, the lattice as it was (90°)
+            SetInputs(state, (1, -0.5));
+            state.CollectData(); state.ComputeData();
+            if (state.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Error).Count > 0) return Expect(false, "no error on Kinetic State: " + state.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Error)[0]);
+            var stageHalf = Texts(state, 11).FirstOrDefault() ?? "";
+            var angHalf = Numbers(state, 4);
+            bool press = stageHalf.StartsWith("press") && stageHalf.Contains("50") && angHalf.Count == 9 && angHalf.All(a => System.Math.Abs(a - 90) < 0.5)
+                && (Texts(state, 10).FirstOrDefault() ?? "").Contains("press at Fold");
+            // Fold 1: the end of the deployment, 60°
+            state.ExpireSolution(false);
+            SetInputs(state, (1, 1.0));
+            state.CollectData(); state.ComputeData();
+            var stageEnd = Texts(state, 11).FirstOrDefault() ?? "";
+            var angEnd = Numbers(state, 4);
+            bool deployed = stageEnd.StartsWith("deployment") && stageEnd.Contains("100") && angEnd.Count == 9 && angEnd.All(a => System.Math.Abs(a - 60) < 0.5);
+            return Expect(said, $"Net Kinetics' report names the two stages; got: {report.Split('\n').LastOrDefault()}")
+                && Expect(press, $"Fold −0.5 reads as the press half through, 90°; got Stage \"{stageHalf}\", angles {string.Join(", ", angHalf.Select(a => a.ToString("F1")))}")
+                && Expect(deployed, $"Fold 1 reads as the end of the deployment, 60°; got Stage \"{stageEnd}\", angles {string.Join(", ", angEnd.Select(a => a.ToString("F1")))}");
+        }
+        catch (System.Exception ex) { return Expect(false, "threw " + ex.Message); }
     }
 
     // Net Kinetics → Motion → Kinetic State: the flat lattice opened to 60°, read at Fold 1 (the last solved state:

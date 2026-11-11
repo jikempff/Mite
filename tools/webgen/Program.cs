@@ -1656,7 +1656,8 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         t.Restart();
         var pressOpt = new Mite.Core.Kinetics.ScissorNet.Options { Fairness = 0.3, Steps = 8, MaxIterations = 60 };
         design.PressFlat(pressOpt, centre, up);
-        var pressed = design.Solve(pressOpt).Last;
+        var pressRes = design.Solve(pressOpt);
+        var pressed = pressRes.Last;
         long pressMs = t.ElapsedMilliseconds;
         var flatState = new Mite.Core.Kinetics.ScissorNet.State { Nodes = pressed.Nodes.Select(q => new Vec3d(q.X, q.Y, 0)).ToArray(), Normals = pressed.Nodes.Select(_ => up).ToArray() };
         var flat = design.AtState(flatState);
@@ -1700,7 +1701,8 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         var designAngles = design.RestCrossingAngles();
         var ownOpt = new Mite.Core.Kinetics.ScissorNet.Options { Fairness = 0.3, Steps = 10, MaxIterations = 80 };
         var ownNet = flat.DeployFromFlat(ownOpt, centre, up, v => designAngles[v], 0.5, out _);
-        var own = ownNet.Solve(ownOpt).Last;
+        var ownRes = ownNet.Solve(ownOpt);
+        var own = ownRes.Last;
         long ownMs = t.ElapsedMilliseconds;
         var (orms, omax) = Shape(own.Nodes, design.Nodes);
         var ownTargets = ownOpt.Scissors.Select(v => designAngles[v] * 180 / Math.PI).ToArray();
@@ -1752,21 +1754,60 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
             ["own"] = new { rms = R3(orms / design.Scale), max = R3(omax / design.Scale), scissorMiss = R3(own.ScissorMiss), targetMin = R3(ownTargets.Min()), targetMax = R3(ownTargets.Max()), drift = own.LengthDrift, asymDeg = own.AsymptoticDeviation, contacts = own.GroundContacts, rise = R3(own.Nodes.Max(q => q.Z) - own.Nodes.Min(q => q.Z)), converged = own.Converged, ms = ownMs, agree = R3(Shape(own.Nodes, dLast.Nodes).rms / design.Scale) },
             ["angles"] = anglesExact,
         };
-        // the design aligned onto the deployed state for the overlay: mirror if the other branch came out, then the
+        // the design aligned onto a deployed state for the overlay: mirror if the other branch came out, then the
         // best rotation about the table normal through the centre node (1-D search), the centre nodes coincident
-        var dNodes = (Vec3d[])design.Nodes.Clone();
-        if (Corr(designH, dLast.Nodes.Select(q => q.Z - dLast.Nodes[centre].Z).ToArray()) < 0) dNodes = dNodes.Select(q => new Vec3d(q.X, q.Y, 2 * zc - q.Z)).ToArray();
-        var dc = dNodes[centre]; var lc = dLast.Nodes[centre];
-        double AlignErr(double ang) { double c = Math.Cos(ang), sn = Math.Sin(ang), e = 0; for (int i = 0; i < dNodes.Length; i++) { var q = dNodes[i] - dc; var r = new Vec3d(c * q.X - sn * q.Y, sn * q.X + c * q.Y, q.Z) + lc; e += (r - dLast.Nodes[i]).LengthSquared; } return e; }
-        double best = 0, bestE = double.MaxValue;
-        for (int k = 0; k < 720; k++) { double a = k * Math.PI / 360; double e = AlignErr(a); if (e < bestE) { bestE = e; best = a; } }
-        for (double h = Math.PI / 720; h > 1e-7; h /= 2) { if (AlignErr(best + h) < AlignErr(best)) best += h; else if (AlignErr(best - h) < AlignErr(best)) best -= h; }
-        double cb = Math.Cos(best), sb = Math.Sin(best);
-        var aligned = dNodes.Select(q => { var r = q - dc; return new Vec3d(cb * r.X - sb * r.Y, sb * r.X + cb * r.Y, r.Z) + lc; }).ToArray();
-        double alignRms = Math.Sqrt(aligned.Zip(dLast.Nodes, (a, b) => (a - b).LengthSquared).Average()), alignMax = aligned.Zip(dLast.Nodes, (a, b) => (a - b).Length).Max();
+        (Vec3d[] aligned, double rms, double max) Align(Mite.Core.Kinetics.ScissorNet.State target)
+        {
+            var dNodes = (Vec3d[])design.Nodes.Clone();
+            if (Corr(designH, target.Nodes.Select(q => q.Z - target.Nodes[centre].Z).ToArray()) < 0) dNodes = dNodes.Select(q => new Vec3d(q.X, q.Y, 2 * zc - q.Z)).ToArray();
+            var dc = dNodes[centre]; var lc = target.Nodes[centre];
+            double AlignErr(double ang) { double c = Math.Cos(ang), sn = Math.Sin(ang), e = 0; for (int i = 0; i < dNodes.Length; i++) { var q = dNodes[i] - dc; var r = new Vec3d(c * q.X - sn * q.Y, sn * q.X + c * q.Y, q.Z) + lc; e += (r - target.Nodes[i]).LengthSquared; } return e; }
+            double best = 0, bestE = double.MaxValue;
+            for (int k = 0; k < 720; k++) { double a = k * Math.PI / 360; double e = AlignErr(a); if (e < bestE) { bestE = e; best = a; } }
+            for (double h = Math.PI / 720; h > 1e-7; h /= 2) { if (AlignErr(best + h) < AlignErr(best)) best += h; else if (AlignErr(best - h) < AlignErr(best)) best -= h; }
+            double cb = Math.Cos(best), sb = Math.Sin(best);
+            var al = dNodes.Select(q => { var r = q - dc; return new Vec3d(cb * r.X - sb * r.Y, sb * r.X + cb * r.Y, r.Z) + lc; }).ToArray();
+            return (al, Math.Sqrt(al.Zip(target.Nodes, (a, b) => (a - b).LengthSquared).Average()), al.Zip(target.Nodes, (a, b) => (a - b).Length).Max());
+        }
+        var (_, alignRms, alignMax) = Align(dLast);
         var nd = (Dictionary<string, object>)numbers["kinDeploy"]; nd["alignRms"] = R3(alignRms / design.Scale); nd["alignMax"] = R3(alignMax / design.Scale);
-        var designPolys = design.LathPolylines(new Mite.Core.Kinetics.ScissorNet.State { Nodes = aligned });
-        scenes["kinDeploy"] = new { design = designPolys.Select(l => Line(l)).ToArray(), states = depScenes };
+        // the scene: the whole assembly as one motion (KineticMotion.Sequence) — the press at Fold −1 (the design) … 0
+        // (the kit on the table), then the deployment to each joint's own design angle (the drive the web app uses)
+        // at 0 … 1; the design web aligned onto the deployed kit as the dashed overlay. The 90° drive stays in the
+        // numbers above; the slider plays the design-angle one, as the kit is meant to be deployed.
+        var assembly = Mite.Core.Kinetics.KineticMotion.Sequence(ownNet, null, ("press", pressRes.States), ("deployment", ownRes.States));
+        var (ownAligned, ownAlignRms, ownAlignMax) = Align(own);
+        double Height(Mite.Core.Kinetics.ScissorNet.State s) => s.Nodes.Max(q => q.Z) - s.Nodes.Min(q => q.Z);
+        var seqRows = new List<object>(); var seqScenes = new List<object>();
+        for (int si = 0; si < assembly.States.Count; si++)
+        {
+            var st = assembly.States[si];
+            bool pressStage = si <= assembly.Stages[0].LastState;
+            var (rms, mx) = Shape(st.Nodes, design.Nodes);
+            var ang = design.CrossingAngles(st).Where(a => !double.IsNaN(a)).ToArray();
+            seqRows.Add(new { stage = pressStage ? "press" : "deployment", fold = R3(st.Fold), rms = R3(rms / design.Scale), max = R3(mx / design.Scale), rise = R3(Height(st)), drift = st.LengthDrift, asymDeg = st.AsymptoticDeviation, scissorMiss = R3(st.ScissorMiss), contacts = st.GroundContacts, minAngle = R3(ang.Min()), maxAngle = R3(ang.Max()), iterations = st.Iterations, converged = st.Converged });
+            var polys = design.LathPolylines(st);
+            seqScenes.Add(new { a = polys.Take(design.CountA).Select(l => Line(l)).ToArray(), b = polys.Skip(design.CountA).Select(l => Line(l)).ToArray(), joints = Enumerable.Range(0, design.Nodes.Length).Where(i => design.IsJoint[i]).Select(i => P(st.Nodes[i])).ToArray() });
+        }
+        // readings along the axis: the design at −1, the kit just below 0, the kicked kit at 0, the web at 1; chords between
+        double RmsNodes(Mite.Core.Kinetics.ScissorNet.State s, Vec3d[] truth) => Math.Sqrt(s.Nodes.Zip(truth, (a, b) => (a - b).LengthSquared).Average());
+        object Reading(double f)
+        {
+            var s = assembly.At(f, out int bracket, out double tt); var stage = assembly.StageAt(f);
+            return new { fold = f, stage = stage.Name, through = R3(stage.Fraction(f)), bracket, t = R3(tt), height = R3(Height(s) / design.Scale), rmsDesign = R3(RmsNodes(s, design.Nodes) / design.Scale), pairwise = R3(Shape(s.Nodes, design.Nodes).rms / design.Scale), drift = assembly.SpacingDrift(s) };
+        }
+        double chordDrift = 0;
+        foreach (double f in new[] { -0.9, -0.55, -0.3, -0.05, 0.05, 0.35, 0.65, 0.95 }) chordDrift = Math.Max(chordDrift, assembly.SpacingDrift(assembly.At(f)));
+        nd["assembly"] = new
+        {
+            stages = assembly.Stages.Select(g => new { name = g.Name, firstFold = R3(g.FirstFold), lastFold = R3(g.LastFold), states = g.StateCount }).ToArray(),
+            states = assembly.States.Count, firstFold = assembly.FirstFold, lastFold = assembly.LastFold,
+            design = Reading(-1), half = Reading(-0.5), kit = Reading(-1e-9), kicked = Reading(0), deployed = Reading(1), chordDrift,
+            alignRms = R3(ownAlignRms / design.Scale), alignMax = R3(ownAlignMax / design.Scale), designRise = R3(designRise), kitHeight = R3(Height(pressed) / design.Scale),
+        };
+        nd["sequence"] = seqRows;
+        var designPolys = design.LathPolylines(new Mite.Core.Kinetics.ScissorNet.State { Nodes = ownAligned });
+        scenes["kinDeploy"] = new { design = designPolys.Select(l => Line(l)).ToArray(), states = seqScenes };
     }
 }
 
@@ -1861,6 +1902,30 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         return new { a = read.Take(mk.Net.CountA).Select(l => Line(l)).ToArray(), b = read.Skip(mk.Net.CountA).Select(l => Line(l)).ToArray(), exact = exact.Select(l => Line(l)).ToArray(), drift = mk.SpacingDrift(st) };
     }
     scenes["kinState"] = new Dictionary<string, object> { ["solved"] = KsScene(0.5), ["between"] = KsScene(0.625) };
+    // the assembly as one motion (KineticMotion.Sequence): two exact runs of the mechanism laid end to end on one
+    // fold axis — β 20° → 40° as the "press" at −1 … 0, β 40° → 70° as the "deployment" at 0 … 1 — read against the
+    // closed form at the stage ends and in the middle of each stage, where the stages meet, and between states
+    {
+        var (n0, l0, q0) = Mite.Core.Kinetics.ScissorNet.HyperboloidMechanism(ksN, ksLv, ksRho, KsBeta(0));
+        var net0 = new Mite.Core.Kinetics.ScissorNet(n0, l0, ksN, q0);
+        Mite.Core.Kinetics.ScissorNet.State Exact(double betaDeg, double fold) { var (p, _, q) = Mite.Core.Kinetics.ScissorNet.HyperboloidMechanism(ksN, ksLv, ksRho, betaDeg * Math.PI / 180); return new Mite.Core.Kinetics.ScissorNet.State { Fold = fold, Nodes = p, Normals = q }; }
+        List<Mite.Core.Kinetics.ScissorNet.State> Run(double b0, double b1, int count) => Enumerable.Range(0, count).Select(k => { double f = k / (double)(count - 1); return Exact(b0 + (b1 - b0) * f, f); }).ToList();
+        var pressRun = Run(20, 40, 5); var deployRun = Run(40, 70, 7);
+        var seq = Mite.Core.Kinetics.KineticMotion.Sequence(net0, null, ("press", pressRun), ("deployment", deployRun));
+        double ErrAt(double fold, double betaDeg) => seq.At(fold).Nodes.Zip(Exact(betaDeg, 0).Nodes, (a, b) => (a - b).Length).Max();
+        seq.At(0, out int meetBracket, out _);
+        var mid = seq.At(-0.125, out int midBracket, out double midT);
+        var plain = new Mite.Core.Kinetics.KineticMotion(net0, deployRun);
+        numbers["kinSequence"] = new
+        {
+            stages = seq.Stages.Select(g => new { name = g.Name, firstFold = g.FirstFold, lastFold = g.LastFold, states = g.StateCount, firstState = g.FirstState, lastState = g.LastState }).ToArray(),
+            states = seq.States.Count, firstFold = seq.FirstFold, lastFold = seq.LastFold,
+            errDesign = ErrAt(-1, 20), errPressMid = ErrAt(-0.5, 30), errKit = ErrAt(-1e-9, 40), errMeet = ErrAt(0, 40), errDeployMid = ErrAt(0.5, 55), errEnd = ErrAt(1, 70),
+            meetStage = seq.StageAt(0).Name, belowStage = seq.StageAt(-1e-9).Name, meetBracket, firstDeployState = seq.Stages[1].FirstState,
+            fractionPress = seq.Stages[0].Fraction(-0.25), chordBracket = midBracket, chordT = midT, chordErr = mid.Nodes.Zip(Exact(37.5, 0).Nodes, (a, b) => (a - b).Length).Max(), chordDrift = seq.SpacingDrift(mid),
+            originalFolds = pressRun.Select(x => x.Fold).ToArray(), plainStage = plain.Stages[0].Name, plainStages = plain.Stages.Count, plainFirst = plain.Stages[0].FirstFold, plainLast = plain.Stages[0].LastFold,
+        };
+    }
 }
 
 // ---------- Kinetic Supports / Kinetic Drivers: supports and drivers as one wire ----------

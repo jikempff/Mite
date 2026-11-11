@@ -111,7 +111,7 @@ public class NetKineticsComponent : MiteComponent
         pManager.AddNumberParameter("Natural", "Nf", "Fold parameter of the least-energy state along the motion (Schikore et al.'s natural configuration); NaN when the energy is flat", GH_ParamAccess.item);
         pManager.AddBooleanParameter("Buildable", "Ok", "True when every state stays within MaxStrain", GH_ParamAccess.item);
         RegisterNetOutput(pManager, "The net at Fold (kind Kinetic, the profile used, no surface — the moved grid no longer lies on the input surface)"); // 17
-        pManager.AddGenericParameter("Motion", "Mo", "The whole solved motion (appended 2026-11-04): wire it into Kinetic State to read the net at any fold — between the solved states, or to bake one", GH_ParamAccess.item); // 18
+        pManager.AddGenericParameter("Motion", "Mo", "The whole solved motion (appended 2026-11-04): wire it into Kinetic State to read the net at any fold — between the solved states, or to bake one. With Flatten and Deploy it is the whole assembly on one axis: the press at Fold −1 (the design) … 0 (the kit flat on the table), the deployment at 0 … 1", GH_ParamAccess.item); // 18
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -423,7 +423,6 @@ public class NetKineticsComponent : MiteComponent
         DA.SetDataList(8, drift);
         DA.SetDataList(9, dev);
         DA.SetDataList(10, miss);
-        DA.SetData(11, sb.ToString());
         DA.SetDataList(12, utilPerState);
         DA.SetDataTree(13, lathUtil);
         DA.SetDataList(14, energyPerState);
@@ -433,6 +432,14 @@ public class NetKineticsComponent : MiteComponent
         var polysB = polys.Skip(net.CountA).ToList();
         DA.SetData(17, new MiteNetGoo(new LathNet(null, polysA, polysB, NetKind.Kinetic, netIn?.Spacing ?? 0,
             netProfile == null ? profile : netIn!.ProfileA, netProfile == null ? profile : netIn!.ProfileOf(netIn.CountA))));
-        DA.SetData(18, new KineticMotionGoo(new KineticMotion(net, result.States, strainOpt)));
+        // the Motion: with Flatten and Deploy the whole assembly — the press (the design onto the table, Fold −1 … 0)
+        // and then the deployment (the kit off the table, 0 … 1) — on one fold axis; otherwise the run as solved
+        var motion = press != null
+            ? KineticMotion.Sequence(net, strainOpt, ("press", press.States), ("deployment", result.States))
+            : new KineticMotion(net, result.States, strainOpt);
+        if (press != null)
+            sb.Append($"\nMotion output: the press at Fold −1 (the design) … 0 (the kit flat on the table, {press.States.Count} states) then the deployment at 0 … {last.Fold:0.##} ({result.States.Count} states) — slide Kinetic State from −1 to 1 for the whole assembly");
+        DA.SetData(11, sb.ToString());
+        DA.SetData(18, new KineticMotionGoo(motion));
     }
 }

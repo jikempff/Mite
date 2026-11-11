@@ -3847,7 +3847,7 @@
     "name": "Motion",
     "nick": "Mo",
     "type": "Generic",
-    "desc": "The whole solved motion (appended 2026-11-04): wire it into Kinetic State to read the net at any fold — between the solved states, or to bake one",
+    "desc": "The whole solved motion (appended 2026-11-04): wire it into Kinetic State to read the net at any fold — between the solved states, or to bake one. With Flatten and Deploy it is the whole assembly on one axis: the press at Fold −1 (the design) … 0 (the kit flat on the table), the deployment at 0 … 1",
     "access": "item",
     "default": null
    }
@@ -5472,7 +5472,7 @@
   "file": "KineticStateComponent.cs",
   "name": "Kinetic State",
   "nick": "State",
-  "desc": "Reads one moment of a motion solved by Net Kinetics: wire its Motion output here and slide Fold. You get the laths, joints, normals and scissor angles at that fold, each lath's strain utilization and the strain energy, and a Mite Net to pass on (Lath Sweep, Net Joints, Flat Kit) — without solving the motion again. At a solved state the reading is exact; between two states the net is interpolated, and Drift tells how far the joint spacing is then from exact (it falls with the square of the step: raise Steps on Net Kinetics when it matters). Animate the Fold slider (right-click › Animate) to record the motion.",
+  "desc": "Reads one moment of a motion solved by Net Kinetics: wire its Motion output here and slide Fold. You get the laths, joints, normals and scissor angles at that fold, each lath's strain utilization and the strain energy, and a Mite Net to pass on (Lath Sweep, Net Joints, Flat Kit) — without solving the motion again. At a solved state the reading is exact; between two states the net is interpolated, and Drift tells how far the joint spacing is then from exact (it falls with the square of the step: raise Steps on Net Kinetics when it matters). Animate the Fold slider (right-click › Animate) to record the motion. A motion solved with Flatten and Deploy is the whole assembly on one axis — the press at Fold −1 (the design) … 0 (the kit flat on the table), the deployment at 0 … 1 — and Stage says which operation the moment belongs to.",
   "tab": "Kinetics",
   "icon": "KineticState",
   "guid": "66D5EB75-6902-4B60-87F0-0B1644387652",
@@ -5489,7 +5489,7 @@
     "name": "Fold",
     "nick": "Fo",
     "type": "Number",
-    "desc": "Where in the motion to read: 0 = the rest state, 1 = the end of a full run (clamped to the solved range)",
+    "desc": "Where in the motion to read: 0 = the rest state, 1 = the end of a full run (clamped to the solved range). A motion with a press before its deployment runs from −1: the design at −1, the kit flat on the table at 0, deployed at 1",
     "access": "item",
     "default": "1.0"
    }
@@ -5580,6 +5580,14 @@
     "nick": "R",
     "type": "Text",
     "desc": "Where the reading lies in the motion and what it shows",
+    "access": "item",
+    "default": null
+   },
+   {
+    "name": "Stage",
+    "nick": "Sg",
+    "type": "Text",
+    "desc": "The operation the fold belongs to (appended 2026-11-11): \"press\" or \"deployment\" of an assembly solved with Flatten and Deploy, \"motion\" for a plain run — and how far through it, as \"press 60 %\"",
     "access": "item",
     "default": null
    }

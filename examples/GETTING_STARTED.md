@@ -625,7 +625,14 @@ utilization (`Ul` → Lath Preview), the strain energy and a Mite Net for Lath
 Sweep, Net Joints or Flat Kit — without solving the motion again. At a solved
 state the reading is exact; between states it is interpolated and `Dr` says how
 far the joint spacing then is from exact (halve the step and it drops four
-times). Right-click the slider › Animate to export the motion frame by frame; in
+times). With `Fl` Flatten and `Dp` Deploy on, the Motion is the **whole
+assembly on one axis**: slide `Fo` from −1 (the design) through 0 (the kit
+pressed flat on the table) to 1 (deployed) — the press keeps its fold spacing
+below 0, the deployment reads at 0 … 1 exactly as it does alone, and the `Sg`
+Stage output says "press 50 %" or "deployment 100 %" for a panel or a text tag
+(Net Kinetics' Report names the two ranges). Fold 0 is Net Kinetics' own state 0, the kit settled on the table after its
+kick along the softest mode; the kit exactly as pressed is read just below 0. Right-click the slider › Animate to
+export the motion frame by frame; in
 the web app the Kinetics block also has a **deploy from flat** drive: it presses
 the net flat, kicks it out of the flat state and opens every scissor to its
 design angle on a table, with the design drawn as a dashed ghost and the shape
