@@ -112,6 +112,9 @@ public class NetKineticsComponent : MiteComponent
         pManager.AddBooleanParameter("Buildable", "Ok", "True when every state stays within MaxStrain", GH_ParamAccess.item);
         RegisterNetOutput(pManager, "The net at Fold (kind Kinetic, the profile used, no surface — the moved grid no longer lies on the input surface)"); // 17
         pManager.AddGenericParameter("Motion", "Mo", "The whole solved motion (appended 2026-11-04): wire it into Kinetic State to read the net at any fold — between the solved states, or to bake one. With Flatten and Deploy it is the whole assembly on one axis: the press at Fold −1 (the design) … 0 (the kit flat on the table), the deployment at 0 … 1", GH_ParamAccess.item); // 18
+        pManager.AddNumberParameter("Force", "Fc", "Per state: the force each driver has to give (N; the moment in N·m per scissor with Deploy 1) — the slope of Energy over the drivers' total stroke, as one rope on one winch through every cable. " +
+            "Positive: the net resists; negative: it runs ahead and has to be held back (a cable being shortened hangs slack there). Exact for one driver or drivers of one symmetry; no friction; set Density or the weight is left out. NaN where no driver moves", GH_ParamAccess.list); // 19
+        pManager.AddNumberParameter("Balance", "Bl", "Folds where the drivers carry nothing (Force passes through zero) and the net holds itself, read between the states; the Report says which are stable and which are snap-through points", GH_ParamAccess.list); // 20
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -412,6 +415,27 @@ public class NetKineticsComponent : MiteComponent
         }
         sb.Append(natural >= 0 ? $"Natural state (least energy along the motion): Fold {naturalFold:0.##}{(natural == 0 || natural == elastic.Count - 1 ? " (at the end of the range: the grid wants to go further)" : "")}" : "Natural state: none — the energy is flat along the motion (rigid-body mechanism)");
 
+        // what the drivers have to do: the energy's slope over their stroke (KineticDrive)
+        var drive = KineticDrive.Analyze(net, result.States, elastic, opt, toMeters);
+        if (drive.Kind == KineticDrive.DriveKind.Force || drive.Kind == KineticDrive.DriveKind.Moment)
+        {
+            string unit = drive.Kind == KineticDrive.DriveKind.Moment ? "N·m" : "N";
+            string each = deploy == 1 ? $"per scissor ({opt.Scissors.Count})" : driven.Count + cablePairs.Count == 0 ? "per pressed lath end" : driven.Count + cablePairs.Count == 1 ? "at the driver" : $"at each of {driven.Count + cablePairs.Count} drivers";
+            if (!drive.HasEnergy) sb.Append("\nDrive: no force but friction's — the energy is flat along the motion");
+            else
+            {
+                var parts = new List<string>();
+                if (drive.MaxPushState >= 0) parts.Add($"up to {drive.MaxPush:G3} {unit} against the net (Fold {result.States[drive.MaxPushState].Fold:0.##})");
+                if (drive.MaxHoldState >= 0) parts.Add($"up to {drive.MaxHold:G3} {unit} holding it back (Fold {result.States[drive.MaxHoldState].Fold:0.##})");
+                sb.Append($"\nDrive, {each}: {string.Join(", ", parts)}; work {drive.Work[drive.Work.Length - 1]:G3} J{(density > 0 ? "" : ", self-weight left out (Density 0)")}, without friction");
+                foreach (var b in drive.Balances) sb.Append($"\nBalance at Fold {b.Fold:0.###}: {(b.Stable ? "stable, the net returns to it" : "unstable, the net snaps through")}");
+            }
+            if (drive.SlackStates > 0)
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, $"A cable would have to push in {drive.SlackStates} of {result.States.Count} states (the net runs ahead of it or resists being opened): it hangs slack there. Brake the net with an opposing cable, or drive it with a strut.");
+        }
+        else if (drive.Kind == KineticDrive.DriveKind.Mixed)
+            sb.Append($"\nDrive: work {drive.Work[drive.Work.Length - 1]:G3} J; no Force, because scissors (N·m) and cables or moved points (N) drive together and the motion only fixes their sum");
+
         DA.SetDataList(0, outA);
         DA.SetDataList(1, outB);
         DA.SetDataList(2, joints);
@@ -441,5 +465,7 @@ public class NetKineticsComponent : MiteComponent
             sb.Append($"\nMotion output: the press at Fold −1 (the design) … 0 (the kit flat on the table, {press.States.Count} states) then the deployment at 0 … {last.Fold:0.##} ({result.States.Count} states) — slide Kinetic State from −1 to 1 for the whole assembly");
         DA.SetData(11, sb.ToString());
         DA.SetData(18, new KineticMotionGoo(motion));
+        DA.SetDataList(19, drive.Force);
+        DA.SetDataList(20, drive.Balances.Select(b => b.Fold));
     }
 }

@@ -1554,6 +1554,44 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
     var rodEnv = Mite.Core.Kinetics.KineticStrain.Envelope(rodElastic);
     double s1h = rho * Math.Tan(Math.PI / n), bh0 = rho * Math.Sin(b0);
     var envHyp = new { max = rodEnv.MaxUtilization, theory = 0.01 / Math.Sqrt(3.0) * (Math.Atan(s1h / bh0) / s1h) / 0.005, states = rodEnv.LathState.Distinct().ToArray(), sources = rodEnv.LathSource.Select(x => x.ToString()).Distinct().ToArray(), buildable = rodEnv.BuildableLaths, laths = rodEnv.LathUtilization.Length };
+    // drive force (2026-12-23): T = −(dΠ/dβ) / (dL/dβ) from the closed forms, Π = 2n Σ ½GJ Δθ²/l and L = 2 cos β √(ρ² + s²);
+    // with the self-weight that balances the twist at β = 47.5° the net stands by itself at Fold 0.5
+    double EnergySlope(double beta)
+    {
+        double bb = rho * Math.Sin(beta), sum = 0;
+        for (int m = -levels; m < levels; m++)
+        {
+            double s0 = rho * Math.Tan(Math.PI * m / n), s1 = rho * Math.Tan(Math.PI * (m + 1) / n);
+            sum += 0.7e9 * Jrod * (Math.Atan(s1 / bb) - Math.Atan(s0 / bb)) / (s1 - s0) * (s0 / (bb * bb + s0 * s0) - s1 / (bb * bb + s1 * s1)) * rho * Math.Cos(beta);
+        }
+        return 2 * n * sum;
+    }
+    double WorstForce(int count, out Mite.Core.Kinetics.KineticDrive.Result drive, double density = 0)
+    {
+        var exactStates = Enumerable.Range(0, count + 1).Select(k =>
+        {
+            double beta = b0 + (b1 - b0) * k / count; var (q, _, nq) = Mite.Core.Kinetics.ScissorNet.HyperboloidMechanism(n, levels, rho, beta);
+            return new Mite.Core.Kinetics.ScissorNet.State { Fold = (double)k / count, Nodes = q.Select(v => v + new Vec3d(0, 0, sEnd * Math.Sin(beta))).ToArray(), Normals = nq };
+        }).ToList();
+        var so = new Mite.Core.Kinetics.KineticStrain.Options { Profile = rodOpt.Profile, YoungsModulus = 11e9, ShearModulus = 0.7e9, Density = density };
+        drive = Mite.Core.Kinetics.KineticDrive.Analyze(net, exactStates, exactStates.Select(s => Mite.Core.Kinetics.KineticStrain.Analyze(net, s, so)).ToList(), new Mite.Core.Kinetics.ScissorNet.Options { Cables = new[] { (top0, topOpp) } });
+        double worst = 0;
+        for (int k = 0; k <= count && density == 0; k++)
+        {
+            double beta = b0 + (b1 - b0) * k / count, exact = EnergySlope(beta) / (2 * Math.Sin(beta) * Math.Sqrt(rho * rho + sEnd * sEnd));
+            worst = Math.Max(worst, Math.Abs(drive.Force[k] / exact - 1));
+        }
+        return worst;
+    }
+    double force12 = WorstForce(12, out _), force24 = WorstForce(24, out _), force48 = WorstForce(48, out _);
+    double betaMid = 0.5 * (b0 + b1), weight1 = LathProfile.Round(0.02).SectionProperties().Area * 9.81 * 2 * n * 2 * sEnd;
+    double balanceDensity = -EnergySlope(betaMid) / (weight1 * sEnd * Math.Cos(betaMid));
+    WorstForce(48, out var driveW, balanceDensity);
+    var driveSolved = Mite.Core.Kinetics.KineticDrive.Analyze(net, res.States, rodElastic, new Mite.Core.Kinetics.ScissorNet.Options { Cables = new[] { (top0, topOpp) } });
+    WorstForce(12, out var drive12);
+    numbers["kinDrive"] = new { force12, force24, force48, solvedDiff = driveSolved.Force.Zip(drive12.Force, (a, b) => Math.Abs(a / b - 1)).Max(),
+        force = driveSolved.Force, work = driveSolved.Work[driveSolved.Work.Length - 1], energyChange = rodElastic[rodElastic.Count - 1].TwistEnergy - rodElastic[0].TwistEnergy,
+        balances = driveW.Balances.Select(b => new { fold = b.Fold, stable = b.Stable }).ToArray(), slackW = driveW.SlackStates, statesW = driveW.Force.Length, density = R3(balanceDensity) };
     numbers["kinHyp"] = new { rods = 2 * n, joints = nodes0.Length, states = res.States.Count, worstShape, worstDrift, worstAsym, worstCable, worstIt, ms = t.ElapsedMilliseconds, rows = stateRows, elastic = elasticRows, natural = Mite.Core.Kinetics.KineticStrain.NaturalState(rodElastic), envelope = envHyp,
         solver = new { unknowns = res.Unknowns, factorizations = res.Factorizations, iterations = res.States.Sum(x => x.Iterations), analyses = res.PatternAnalyses, remaps = res.PatternRemaps, fill = res.FactorBlocks, ms = res.SolverMs } };
     scenes["kinHyp"] = new { states = stateScenes };
@@ -1590,6 +1628,10 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
     var catElastic = Mite.Core.Kinetics.KineticStrain.Analyze(netC, resC, catOpt);
     int catNatural = Mite.Core.Kinetics.KineticStrain.NaturalState(catElastic);
     var catEnergyRows = catElastic.Select(e => new { fold = R3(e.Fold), util = R3(e.MaxUtilization), bending = R3(e.BendingEnergy), twist = R3(e.TwistEnergy), potential = R3(e.Potential), total = R3(e.Total), buildable = e.Buildable }).ToArray();
+    // what the two cables have to pull (2026-12-23), with and without the self-weight
+    var catDriveOpt = new Mite.Core.Kinetics.ScissorNet.Options { Cables = new[] { (c0, c1), (c2, c3) } };
+    var catDrive = Mite.Core.Kinetics.KineticDrive.Analyze(netC, resC.States, catElastic, catDriveOpt);
+    numbers["kinCatDrive"] = new { force = catDrive.Force.Select(R3).ToArray(), stroke = catDrive.Stroke.Select(R3).ToArray(), work = R3(catDrive.Work[catDrive.Work.Length - 1]), slack = catDrive.SlackStates, balances = catDrive.Balances.Select(b => R3(b.Fold)).ToArray() };
     // strain per state and envelope (2026-10-02) for the colour view, with upright 80 × 10 mm laths so the colours cross
     // the limit during the motion (the 12 mm section above is over it in every state: √−K·t/√3 at the throat is 1.39 × the limit)
     var thinElastic = Mite.Core.Kinetics.KineticStrain.Analyze(netC, resC, new Mite.Core.Kinetics.KineticStrain.Options { Profile = new LathProfile(0.08, 0.010, true), YoungsModulus = 11e9, MaxStrain = 0.005 });
