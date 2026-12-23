@@ -10,6 +10,7 @@ import { readMeshFile } from './loaders.js';
 import { drawLathPlot, drawUnroll } from './plots.js';
 import { SHAPES, GROUPS, CLASSES, symbolSVG } from './shapes.js';
 import { meshToOBJ, curvesToOBJ, unrollToSVG, save } from './export.js';
+import { CONTROLS, EXAMPLES, encodeDesign, decodeDesign, setControl } from './design.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,12 +54,13 @@ const END_CLASS = [
 // State
 // ---------------------------------------------------------------------------
 
+const DEFAULT_DIR = [1, 0.35, 0];
 const S = {
   kernel: null, viewer: null,
   shape: 'saddle', params: {}, res: 40,
   vertices: null, triangles: null, stats: null, size: 1, center: [0, 0, 0],
   curv: null, mode: 'shaded', smooth: 2,
-  net: 'none', netData: null, seed: -1, seedPoint: null, seedNormal: [0, 0, 1], dir: [1, 0.35, 0],
+  net: 'none', netData: null, seed: -1, seedPoint: null, seedNormal: [0, 0, 1], dir: DEFAULT_DIR.slice(),
   loft: null, file: null,
   lath: null, selected: null, lathUtil: null,
   frame: null, aag: null, kin: null, kit: null, panels: null, pieces: null, kinTimer: null, drive: 'flatten', picked: [], picking: false,
@@ -69,6 +71,7 @@ function busy(on, text) {
   S.busy += on ? 1 : -1;
   $('busy').classList.toggle('hidden', S.busy <= 0);
   if (text) { S.busyText = text; $('busy-text').textContent = text; }
+  if (S.busy <= 0) updateExports();
 }
 // percent done of the running solve (the kernel's progress reports): "moving the mechanism… · pressing flat 42 %"
 // — Nielsen's 10-second limit asks for a percent-done indicator and a way to interrupt (the stop button beside it)
@@ -209,7 +212,7 @@ async function applyShapeInner(gen, light) {
   S.loading = false; // the mesh, size and stats are current from here on
   await applyMode();
   if (S.seed >= S.stats.vertices) S.seed = -1;
-  if (!light) await updateSeedHandle();
+  if (!light) { await updateSeedHandle(); S.cameraHome = S.viewer.getCamera(); }
   if (!light && S.net !== 'none') await traceNet();
   if (light && S.net !== 'none') scheduleNet();
 }
@@ -694,7 +697,7 @@ async function analyseSelected() {
     `max |kn| <b>${fmt(mk(L.kn) / m, 3)}</b> · max |kg| <b>${fmt(mk(L.kg) / m, 3)}</b> · max |tg| <b>${fmt(mk(L.tg) / m, 3)}</b> 1/m · peak utilization <b class="${L.buildable ? 'ok' : 'bad'}">${fmt(L.maxUtilization, 2)} ${L.buildable ? '✓ buildable' : '✗ over the strain limit'}</b>`;
   drawLathPlot($('plot'), L);
   drawUnroll($('unroll'), L);
-  updateRecipe();
+  updateRecipe(); updateExports();
 }
 
 async function runLathAll() {
@@ -1144,6 +1147,114 @@ function updateRecipe() {
   $('recipe').textContent = lines.join('\n');
 }
 
+/** An export button is live only when there is something to save, and says what is missing. */
+function updateExports() {
+  const set = (id, ok, missing) => { const b = $(id); b.disabled = !ok; b.title = ok ? '' : missing; };
+  set('dl-mesh', !!S.vertices, 'No surface yet');
+  set('dl-curves', !!S.netData, 'Choose a net first');
+  set('dl-pattern', !!S.lath?.unrollA?.length, 'Select a lath in the viewport first');
+}
+
+// ---------------------------------------------------------------------------
+// The design in the page address (design.js): share, reload, examples
+// ---------------------------------------------------------------------------
+
+function designText() {
+  if (S.shape === 'file') return null; // the mesh itself cannot travel in an address
+  const defaults = SHAPES[S.shape].params.map((p) => p[3]);
+  const cam = S.viewer.getCamera();
+  const moved = S.cameraHome && cam.some((x, i) => Math.abs(x - S.cameraHome[i]) > 0.01 * S.size);
+  return encodeDesign({
+    shape: S.shape, params: defaults.map((v, i) => S.params[i] ?? v), defaults, mode: S.mode, net: S.net, layout: S.layout,
+    seed: S.seed, dir: directionRelevant() && S.dir.join() !== DEFAULT_DIR.join() ? S.dir : null,
+    loft: S.shape === 'loft' && S.loft?.edited ? S.loft.flatControls().flat() : null,
+    camera: moved ? cam : null, upright: $('upright').checked,
+  }, $);
+}
+
+let rememberTimer = null;
+/** Writes the design into the address once the user pauses; no history entry, so Back still leaves the page. */
+function remember() {
+  clearTimeout(rememberTimer);
+  rememberTimer = setTimeout(() => {
+    if (S.busy > 0 || S.loading) { remember(); return; }
+    const text = designText() || '';
+    history.replaceState(null, '', text ? '#' + text : location.pathname + location.search);
+    markExample(text);
+  }, 400);
+}
+
+function markExample(text) {
+  document.querySelectorAll('#examples button').forEach((b, i) => {
+    const on = EXAMPLES[i].hash === text;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+/** Puts a design (address text) into the controls; the caller loads the shape. */
+function setDesign(text) {
+  const values = (box, key) => [...$(box).querySelectorAll('button')].map((b) => b.dataset[key]);
+  const d = decodeDesign(text, { shapes: SHAPES, modes: values('modes', 'mode'), nets: values('nets', 'net'), layouts: values('layouts', 'layout') });
+  S.shape = d.shape; renderShapeParams();
+  $('shape-params').querySelectorAll('input').forEach((inp, i) => { inp.value = d.params[i]; S.params[i] = +inp.value; inp.nextElementSibling.value = inp.value; });
+  for (const id of CONTROLS) setControl($(id), d.controls[id]);
+  $('upright').checked = d.upright;
+  S.res = +$('res').value; S.smooth = +$('smooth').value;
+  S.mode = d.mode; S.net = d.net; S.layout = d.layout; S.seed = d.seed; S.dir = d.dir || DEFAULT_DIR.slice();
+  $('modes').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
+  $('nets').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.net === S.net));
+  if (d.shape === 'loft') { S.loft = new Loft(4, 6, 3); if (d.loft) { for (let i = 0; i < 24; i++) S.loft.setControl(i, d.loft.slice(3 * i, 3 * i + 3)); S.loft.edited = true; } }
+  showNetParams();
+  for (const id of ['supports', 'joints']) $(id).dispatchEvent(new Event('change')); // the rows that depend on them
+  return d;
+}
+
+async function openDesign(text) {
+  const d = setDesign(text);
+  await loadShape();
+  if (S.shape !== d.shape) return; // another shape was picked meanwhile
+  if (d.camera) S.viewer.setCamera(d.camera);
+  for (const f of ['A', 'B', 'G']) if (!$('fam' + f).checked) S.viewer.setFamilyVisible(f, false);
+  markExample((text || '').replace(/^#/, ''));
+}
+
+async function copyLink() {
+  const b = $('share'), text = designText();
+  const say = (s) => { b.textContent = s; clearTimeout(b.timer); b.timer = setTimeout(() => { b.textContent = 'Copy link'; }, 2500); };
+  if (text == null) { say('Your mesh stays here'); b.title = 'A design on your own mesh cannot be shared as a link: the mesh never leaves this browser'; return; }
+  const url = location.origin + location.pathname + (text ? '#' + text : '');
+  try { await navigator.clipboard.writeText(url); say('Copied'); }
+  catch { window.prompt('Copy this link', url); }
+}
+
+// ---------------------------------------------------------------------------
+// The section bar: one tap to any block of the panel
+// ---------------------------------------------------------------------------
+
+function buildSections() {
+  const bar = $('sections'), blocks = [...document.querySelectorAll('#panel > .block[id]')];
+  bar.innerHTML = blocks.map((b) => `<button data-to="${b.id}">${b.querySelector('h2').firstChild.textContent.trim()}</button>`).join('');
+  const buttons = [...bar.querySelectorAll('button')];
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $(b.dataset.to).scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+  });
+  let shown = null;
+  const spy = () => {
+    const edge = bar.getBoundingClientRect().bottom + 24;
+    let i = blocks.findIndex((b) => b.getBoundingClientRect().bottom > edge);
+    if (i < 0) i = blocks.length - 1;
+    if (i === shown) return;
+    shown = i;
+    buttons.forEach((b, k) => { b.classList.toggle('on', k === i); if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    const b = buttons[i]; bar.scrollLeft = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2; // keeps the active tab in view on a phone
+  };
+  $('panel').addEventListener('scroll', spy, { passive: true });
+  window.addEventListener('scroll', spy, { passive: true });
+  spy();
+}
+
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
@@ -1169,7 +1280,9 @@ async function main() {
   S.viewer = new Viewer($('gl'));
   S.viewer.setTheme(dark);
   buildShapeUI();
-  showNetParams();
+  buildSections();
+  $('examples').innerHTML = EXAMPLES.map((x) => `<button title="${x.what}">${x.name}</button>`).join('');
+  showNetParams(); updateExports();
 
   S.kernel = new Kernel();
   S.kernel.onWorking = working;
@@ -1212,7 +1325,7 @@ async function main() {
     if (S.net !== 'none') traceNet();
   };
   $('seed-clear').addEventListener('click', async () => { S.seed = -1; await updateSeedHandle(); if (S.net !== 'none') traceNet(); });
-  S.viewer.onHandleDrag = (id, p) => { S.loft.setControl(id, p); loadShape({ light: true }); };
+  S.viewer.onHandleDrag = (id, p) => { S.loft.setControl(id, p); S.loft.edited = true; loadShape({ light: true }); };
   S.viewer.onHandleDragEnd = () => { if (S.net !== 'none') scheduleNet(); };
   S.viewer.onDirectionDrag = (d) => { S.dir = d; };
   S.viewer.onDirectionDragEnd = () => { if (S.net !== 'none') traceNet(); };
@@ -1377,16 +1490,24 @@ async function main() {
 
   window.addEventListener('keydown', (e) => { if (e.key === 'f' && !e.target.closest('input,select,textarea')) S.viewer.view('iso'); });
 
-  // Default net: select it before the first shape loads so the load itself
-  // traces it (with the loaded mesh's size) instead of a second, racing call.
-  const first = $('nets').querySelector('[data-net=asymptotic]');
-  $('nets').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === first));
-  S.net = 'asymptotic'; showNetParams(); $('upright').checked = true;
-  $('band-row').classList.add('hidden');
+  // the address follows the design; a pasted address or an example opens one
+  for (const ev of ['change', 'click']) $('panel').addEventListener(ev, remember);
+  S.viewer.controls.addEventListener('end', remember);
+  $('gl').addEventListener('pointerup', () => { remember(); $('stage').classList.add('used'); });
+  $('examples').addEventListener('click', (e) => {
+    const i = [...$('examples').children].indexOf(e.target.closest('button'));
+    if (i >= 0) openDesign(EXAMPLES[i].hash);
+  });
+  $('share').addEventListener('click', copyLink);
+  window.addEventListener('hashchange', () => openDesign(location.hash));
+
+  // The design (the address, or the default: a saddle with its asymptotic web) is set
+  // before the first shape loads, so the load itself traces the net with the loaded
+  // mesh's size instead of a second, racing call.
   window.__mite = S; // for tests
   window.__miteUtilColour = utilizationColor;
   window.__miteSelectShape = (k) => selectShape(k);
-  await loadShape();
+  await openDesign(location.hash);
 }
 
 main().catch((e) => { console.error(e); $('boot-text').textContent = 'Failed to start: ' + (e.message || e); });

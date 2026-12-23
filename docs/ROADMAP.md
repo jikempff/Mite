@@ -783,6 +783,16 @@ draggable loft, OBJ/STL drop, all analysis modes and nets, lath plots with
 unrolled patterns, frame analysis and exports. The bench (`tools/webgen`)
 remains the self-test review page.
 
+- [x] App: shareable designs, examples, section bar, phone layout — 2026-12-23.
+      `js/design.js` writes every setting that differs from its default into the
+      address (`history.replaceState`, so Back still leaves the page) and reads it
+      back through whitelists and the sliders' own ranges; `openDesign` serves the
+      boot, pasted addresses and the examples. Found on the way: the camera
+      distance used the vertical angle only, so portrait screens cropped every
+      shape; moving the seed needed shift, impossible on touch. Open: solved
+      results (structure, kinetics, kit) are not in the link, only their
+      settings, so they are run again; picked supports are not in it either;
+      undo / redo over the same text; a list of saved designs.
 - [x] App: kernel in a Web Worker (stop = restart), seed/direction handle,
       quality card, end markers, family toggles, hover, camera presets
       (1.2.2).

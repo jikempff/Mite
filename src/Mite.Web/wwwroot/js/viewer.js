@@ -238,10 +238,16 @@ export class Viewer {
     if (this.wire) this.wire.renderOrder = see ? 11 : 0;
   }
 
+  /** Distance at which a sphere of radius r fills the view: the narrower of the two angles decides, so a portrait phone shows the whole shape. */
+  _fitDistance(r) {
+    const half = (this.camera.fov * Math.PI) / 360;
+    return r / Math.sin(Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect))) * 1.05;
+  }
+
   fit() {
     const r = this.sceneRadius, c = this.center || new THREE.Vector3();
     this.controls.target.copy(c);
-    const dist = r / Math.sin((this.camera.fov * Math.PI) / 360) * 1.05;
+    const dist = this._fitDistance(r);
     const dir = new THREE.Vector3(-0.55, -0.85, 0.6).normalize();
     this.camera.position.copy(c).addScaledVector(dir, dist);
     this.camera.near = Math.max(0.001, dist / 200);
@@ -396,7 +402,7 @@ export class Viewer {
 
   view(kind) {
     const r = this.sceneRadius, c = this.center || new THREE.Vector3();
-    const dist = r / Math.sin((this.camera.fov * Math.PI) / 360) * 1.05;
+    const dist = this._fitDistance(r);
     const dirs = { iso: [-0.55, -0.85, 0.6], top: [0, -0.0001, 1], front: [0, -1, 0.0001], side: [1, 0, 0.0001] };
     const dir = new THREE.Vector3(...(dirs[kind] || dirs.iso)).normalize();
     this.controls.target.copy(c);
@@ -598,6 +604,13 @@ export class Viewer {
     for (const h of [...this.handlesGroup.children]) { if (h.userData.kind === 'dir') continue; this.handlesGroup.remove(h); h.material.dispose(); }
   }
 
+  /** The camera as [position, target], and back: a shared design opens on the view it was left on. */
+  getCamera() { return [...this.camera.position.toArray(), ...this.controls.target.toArray()]; }
+  setCamera(c) {
+    this.camera.position.set(c[0], c[1], c[2]); this.controls.target.set(c[3], c[4], c[5]);
+    this.controls.update();
+  }
+
   // ---- picking ------------------------------------------------------------------
 
   _setPointer(e) {
@@ -607,7 +620,25 @@ export class Viewer {
   }
 
   _bindPointer() {
-    let down = null;
+    let down = null, hold = null;
+    const letGo = () => { clearTimeout(hold); hold = null; };
+    // press and hold on a touch screen is the mouse's shift-click: it moves the seed to that point
+    this.canvas.addEventListener('pointerdown', (e) => {
+      letGo();
+      if (e.pointerType !== 'touch' || !e.isPrimary) return;
+      const at = { clientX: e.clientX, clientY: e.clientY };
+      hold = setTimeout(() => {
+        hold = null;
+        if (this.dragging || !this.mesh) return;
+        this._setPointer(at);
+        const hit = this.raycaster.intersectObject(this.mesh, false)[0];
+        if (!hit) return;
+        down = null; // the finger's release is not a tap any more
+        navigator.vibrate?.(12);
+        this.onPickVertex?.([hit.point.x, hit.point.y, hit.point.z], true);
+      }, 550);
+    });
+    this.canvas.addEventListener('pointercancel', letGo);
     this.canvas.addEventListener('pointerdown', (e) => {
       down = { x: e.clientX, y: e.clientY, t: performance.now() };
       if (e.button !== 0 || !this.handlesGroup.children.length) return;
@@ -624,6 +655,7 @@ export class Viewer {
       }
     });
     this.canvas.addEventListener('pointermove', (e) => {
+      if (hold && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) letGo();
       if (this.dragging) {
         this._setPointer(e);
         const p = new THREE.Vector3();
@@ -660,6 +692,7 @@ export class Viewer {
       }
     });
     const up = (e) => {
+      letGo();
       if (this.dragging) {
         this.dragging.obj.material.emissive.setHex(0x000000);
         const u = this.dragging.obj.userData;

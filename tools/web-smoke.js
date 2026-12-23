@@ -18,6 +18,8 @@
 //  6.–8. Lath sections, structure, kinetics.
 //  9. Kinetic strain per state: one utilization per lath and state, the
 //     envelope over the motion, and lath colours that follow the fold slider.
+//  10.–13. The design in the address (round trip, hostile values), the examples, the
+//     section bar, and the phone layout with press-and-hold for the seed.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -391,6 +393,70 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   // the hub's six rays end on two bolted plates (the Kit block's default): a plate per hub, rays at angles that do not move while deploying
   check(kit && kit.plates === 1 && kit.plateDiameter > 0 && kit.plateAngleDrift < 1 && kit.platelessHubs === 0 && kit.zip.length > 1000,
     `kit hub plate (${kit?.plates} plate set, Ø ${kit?.plateDiameter?.toFixed(4)} model units, rays move ${kit?.plateAngleDrift?.toExponential(1)}°${kit?.plateCramped ? ', cramped' : ''})`);
+
+  // 10. the design in the address: what is on screen comes back from the link, hostile values do not get in
+  {
+  const open = async (hash) => {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${base}/index.html?v=${Date.now()}${hash}`);
+    await p.waitForFunction(() => window.__mite?.netData && document.getElementById('busy').classList.contains('hidden'), null, { timeout: 180000 });
+    return p;
+  };
+  const design = (p) => p.evaluate(() => { const s = window.__mite, v = (id) => document.getElementById(id); return { shape: s.shape, c: s.params[0], net: s.net, layout: s.layout, seed: s.seed, spacing: v('spacing').value, width: v('width').value,
+    util: v('colorutil').checked, laths: s.netData.countA + s.netData.countB, cam: s.viewer.getCamera().map((x) => +x.toFixed(1)).join(), hash: location.hash }; });
+  const d0 = await open('');
+  check((await design(d0)).hash === '' && await d0.$eval('#dl-pattern', (b) => b.disabled) && !(await d0.$eval('#dl-mesh', (b) => b.disabled)), 'a plain visit keeps a plain address, and an export with nothing to save is disabled');
+  await d0.click('#shape-current'); await d0.click('#shape-list [data-shape=catenoid]');
+  await d0.click('#layouts [data-layout="1"]');
+  await d0.$eval('#spacing', (e) => { e.value = 6; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await d0.check('#colorutil'); await d0.click('.cam [data-view=top]');
+  await d0.mouse.move(500, 400); await d0.mouse.down(); await d0.mouse.move(560, 430, { steps: 4 }); await d0.mouse.up();
+  await d0.waitForFunction(() => /cam=/.test(location.hash) && /colorutil=1/.test(location.hash), null, { timeout: 60000 }).catch(() => {});
+  await d0.waitForTimeout(1500);
+  const sent = await design(d0), d1 = await open(sent.hash), got = await design(d1);
+  check(sent.shape === 'catenoid' && sent.layout === 1 && sent.spacing === '6' && JSON.stringify({ ...sent, cam: 0 }) === JSON.stringify({ ...got, cam: 0 }), `a shared link opens the same design (${sent.hash}: ${sent.laths} → ${got.laths} laths)`);
+  const camOff = Math.max(...sent.cam.split(',').map((x, i) => Math.abs(x - got.cam.split(',')[i])));
+  check(camOff < 0.25, `and the same view (camera within ${camOff.toFixed(2)})`);
+  await d1.close();
+  const bad = await open('#s=__proto__&p=1e99,NaN&n=<img>&l=99&seed=-5&width=1e9&spacing=abc&symmetry=77&cam=1,2&c=1');
+  const b0 = await design(bad);
+  check(b0.shape === 'saddle' && b0.net === 'asymptotic' && b0.layout === 3 && b0.seed === -1 && b0.width === '400' && b0.spacing === '4' && b0.laths > 0, `a broken or hostile address falls back to sane values (${JSON.stringify(b0).slice(0, 120)}…)`);
+  await bad.close();
+  // 11. every example opens and traces
+  for (let i = 0; i < await d0.$$eval('#examples button', (b) => b.length); i++) {
+    await d0.click(`#examples button:nth-child(${i + 1})`);
+    await d0.waitForTimeout(300);
+    await d0.waitForFunction(() => window.__mite.netData && !window.__mite.loading && document.getElementById('busy').classList.contains('hidden'), null, { timeout: 180000 });
+    const ex = await d0.evaluate((k) => { const b = document.querySelectorAll('#examples button')[k]; return { name: b.textContent, on: b.classList.contains('on'), laths: window.__mite.netData.countA + window.__mite.netData.countB, shape: window.__mite.shape, warn: document.getElementById('net-warn').textContent }; }, i);
+    check(ex.on && ex.laths > 0, `example "${ex.name}" opens (${ex.shape}, ${ex.laths} laths)`);
+  }
+  // 12. the section bar goes to a block and names the one in view
+  await d0.click('#sections [data-to=kinetics-block]'); await d0.waitForTimeout(1200);
+  const nav = await d0.evaluate(() => ({ on: document.querySelector('#sections .on')?.textContent, gap: document.getElementById('kinetics-block').getBoundingClientRect().top - document.getElementById('sections').getBoundingClientRect().bottom, n: document.querySelectorAll('#sections button').length }));
+  check(nav.on === 'Kinetics' && Math.abs(nav.gap) < 12 && nav.n === 9, `the section bar jumps to Kinetics and marks it (${nav.n} sections, ${nav.gap.toFixed(0)} px under the bar)`);
+  await d0.close();
+  // 13. phone: nothing overlaps or overflows, the model stays on screen, press and hold moves the seed
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const ph = await phone.newPage(); ph.on('pageerror', (e) => errors.push(e.message));
+  await ph.goto(`${base}/index.html?v=${Date.now()}`);
+  await ph.waitForFunction(() => window.__mite?.netData && document.getElementById('busy').classList.contains('hidden'), null, { timeout: 180000 });
+  const lay = await ph.evaluate(() => {
+    const r = (q) => document.querySelector(q).getBoundingClientRect(), hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return { over: document.documentElement.scrollWidth - innerWidth, hud: hit(r('.hud-tl'), r('.hud-tr')), cam: hit(r('.cam'), r('.hint.touch')), head: document.querySelector('.top').scrollHeight, touch: r('.hint.touch').height > 0 && r('.hint.mouse').height === 0 };
+  });
+  check(lay.over <= 0 && !lay.hud && !lay.cam && lay.head <= 45 && lay.touch, `phone: no overflow, no overlapping labels, touch hints (${JSON.stringify(lay)})`);
+  const cdp = await phone.newCDPSession(ph);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 235, y: 235 }] });
+  await ph.waitForTimeout(800);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await ph.waitForFunction(() => window.__mite.seed >= 0, null, { timeout: 20000 }).catch(() => {});
+  check((await ph.evaluate(() => window.__mite.seed)) >= 0, 'phone: press and hold on the surface moves the seed');
+  await ph.evaluate(() => document.getElementById('kit-block').scrollIntoView()); await ph.waitForTimeout(500);
+  const st2 = await ph.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { top: r.top, h: r.height, on: document.querySelector('#sections .on')?.textContent }; });
+  check(Math.abs(st2.top) < 1 && st2.h > 300 && st2.on === 'Kit', `phone: the model stays on screen while the controls scroll (${JSON.stringify(st2)})`);
+  await phone.close();
+  }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));
   check(broken.length === 0, `all icons load (${broken.join(', ') || 'none broken'})`);
