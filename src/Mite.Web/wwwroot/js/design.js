@@ -73,8 +73,8 @@ export function encodeDesign(d, byId) {
   return q.join('&');
 }
 
-/** Reads address text. Every field is checked; missing or bad ones come back as null. */
-export function decodeDesign(text, { shapes, modes, nets, layouts }) {
+/** Reads address text. Every field is checked; missing or bad ones come back as null. `own` allows the visitor's own mesh, which only undo may ask for. */
+export function decodeDesign(text, { shapes, modes, nets, layouts, own = false }) {
   const q = new URLSearchParams((text || '').replace(/^#/, ''));
   const numbers = (k, n) => {
     const raw = q.get(k); if (!raw) return null;
@@ -82,7 +82,7 @@ export function decodeDesign(text, { shapes, modes, nets, layouts }) {
     return (n == null || a.length === n) && a.every((x) => Number.isFinite(x) && Math.abs(x) < 1e4) ? a : null;
   };
   const one = (k, list, fallback) => list.includes(q.get(k)) ? q.get(k) : fallback;
-  const shape = one('s', Object.keys(shapes).filter((k) => k !== 'file'), 'saddle');
+  const shape = one('s', Object.keys(shapes).filter((k) => own || k !== 'file'), 'saddle');
   const given = numbers('p', shapes[shape].params.length);
   const params = shapes[shape].params.map(([, min, max, val], i) => given ? Math.min(max, Math.max(min, given[i])) : val);
   const net = one('n', nets, 'asymptotic');

@@ -11,6 +11,7 @@ import { drawLathPlot, drawUnroll } from './plots.js';
 import { SHAPES, GROUPS, CLASSES, symbolSVG } from './shapes.js';
 import { meshToOBJ, curvesToOBJ, unrollToSVG, save } from './export.js';
 import { CONTROLS, EXAMPLES, encodeDesign, decodeDesign, setControl } from './design.js';
+import { History } from './history.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -65,6 +66,7 @@ const S = {
   lath: null, selected: null, lathUtil: null,
   frame: null, aag: null, kin: null, kit: null, panels: null, pieces: null, kinTimer: null, drive: 'flatten', picked: [], picking: false,
   busy: 0, gen: 0, loading: false, layout: 3,
+  history: new History(), fitted: null, cameraHome: null,
 };
 
 function busy(on, text) {
@@ -196,7 +198,10 @@ async function applyShapeInner(gen, light) {
   const d = [0, 1, 2].map((k) => stats.max[k] - stats.min[k]);
   S.size = Math.hypot(...d) || 1;
   S.center = [0, 1, 2].map((k) => 0.5 * (stats.max[k] + stats.min[k]));
-  const fit = !light && !(S.shape === 'loft' && S.viewer.mesh);
+  // a new surface is framed; the same one keeps the view the visitor turned to while its size or resolution changes
+  const surface = S.shape === 'file' ? S.file : S.shape;
+  const fit = !light && (S.fitted !== surface || (S.shape !== 'loft' && !viewMoved()));
+  if (!light) S.fitted = surface;
   S.viewer.setMesh(S.vertices, S.triangles, { fit });
   if (S.shape === 'loft') S.viewer.setHandles(S.loft.flatControls(), 0.012 * S.size); else S.viewer.clearHandles();
   $('mesh-stats').innerHTML = `<b>${stats.vertices}</b> vertices · <b>${stats.faces}</b> triangles · avg edge <b>${fmt(stats.avgEdge)}</b> · border vertices <b>${stats.boundaryVertices}</b>` +
@@ -212,7 +217,7 @@ async function applyShapeInner(gen, light) {
   S.loading = false; // the mesh, size and stats are current from here on
   await applyMode();
   if (S.seed >= S.stats.vertices) S.seed = -1;
-  if (!light) { await updateSeedHandle(); S.cameraHome = S.viewer.getCamera(); }
+  if (!light) { await updateSeedHandle(); S.cameraHome = S.viewer.fittedCamera(); }
   if (!light && S.net !== 'none') await traceNet();
   if (light && S.net !== 'none') scheduleNet();
 }
@@ -1159,16 +1164,21 @@ function updateExports() {
 // The design in the page address (design.js): share, reload, examples
 // ---------------------------------------------------------------------------
 
-function designText() {
-  if (S.shape === 'file') return null; // the mesh itself cannot travel in an address
+/** Has the visitor turned the view away from the fitted one? */
+function viewMoved() {
+  if (!S.cameraHome) return false;
+  return S.viewer.getCamera().some((x, i) => Math.abs(x - S.cameraHome[i]) > 0.01 * S.size);
+}
+
+/** The design as address text, with the view unless `view` is false; null on the visitor's own mesh, which cannot travel in an address. */
+function designText({ view = true } = {}) {
+  if (S.shape === 'file' && view) return null;
   const defaults = SHAPES[S.shape].params.map((p) => p[3]);
-  const cam = S.viewer.getCamera();
-  const moved = S.cameraHome && cam.some((x, i) => Math.abs(x - S.cameraHome[i]) > 0.01 * S.size);
   return encodeDesign({
     shape: S.shape, params: defaults.map((v, i) => S.params[i] ?? v), defaults, mode: S.mode, net: S.net, layout: S.layout,
     seed: S.seed, dir: directionRelevant() && S.dir.join() !== DEFAULT_DIR.join() ? S.dir : null,
     loft: S.shape === 'loft' && S.loft?.edited ? S.loft.flatControls().flat() : null,
-    camera: moved ? cam : null, upright: $('upright').checked,
+    camera: view && viewMoved() ? S.viewer.getCamera() : null, upright: $('upright').checked,
   }, $);
 }
 
@@ -1181,7 +1191,62 @@ function remember() {
     const text = designText(); // null on the visitor's own mesh: no address, and no example is the active one
     history.replaceState(null, '', text ? '#' + text : location.pathname + location.search);
     markExample(text);
+    S.history.settle(designStep()); showSteps();
   }, 400);
+}
+
+// ---------------------------------------------------------------------------
+// Undo and redo (history.js) over the same text
+// ---------------------------------------------------------------------------
+
+function designStep() {
+  return { text: designText({ view: false }), file: S.shape === 'file' ? S.file : null, picked: $('supports').value === 'picked' ? S.picked.slice() : null };
+}
+
+/** Notes a change of the design as a step; `e` is the event that made it. A change of the view alone is not a step. */
+function record(e) {
+  const t = e?.target;
+  S.history.push(designStep(), t?.type === 'range' ? t : null);
+  showSteps();
+}
+
+/** A control's name as the panel writes it, without its unit. */
+function controlName(id) {
+  const l = document.querySelector(`label[for="${id}"]`) || $(id)?.closest('label');
+  const text = l && [...l.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent.trim()).join(' ').trim();
+  return text || id;
+}
+
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+function showSteps() {
+  const h = S.history;
+  for (const [id, by, can, keys] of [['undo', -1, h.canUndo, MAC ? '⌘Z' : 'Ctrl+Z'], ['redo', 1, h.canRedo, MAC ? '⇧⌘Z' : 'Ctrl+Shift+Z']]) {
+    const word = id === 'undo' ? 'Undo' : 'Redo', what = h.label(by, controlName);
+    $(id).disabled = !can;
+    $(id).title = can ? `${word}: ${what} (${keys})` : `Nothing to ${id}`;
+    $(id).setAttribute('aria-label', can ? `${word}: ${what}` : word);
+  }
+}
+
+let saidTimer = null;
+function say(text) {
+  $('said').textContent = text; $('said').classList.add('on');
+  clearTimeout(saidTimer); saidTimer = setTimeout(() => $('said').classList.remove('on'), 2200);
+}
+
+async function step(by) {
+  const what = S.history.label(by, controlName), to = S.history.move(by);
+  if (!to) return;
+  say(`${by < 0 ? 'Undone' : 'Redone'}: ${what}`);
+  if (to.file) S.file = to.file;
+  setDesign(to.text, true);
+  if (to.picked) { $('supports').value = 'picked'; $('supports').dispatchEvent(new Event('change')); }
+  showSteps(); markExample(designText());
+  await loadShape();
+  if (S.history.current !== to) return; // another step was taken meanwhile
+  hideFamilies();
+  if (to.picked) { S.picked = to.picked.slice(); showPicked(); }
+  remember();
 }
 
 function markExample(text) {
@@ -1191,10 +1256,10 @@ function markExample(text) {
   });
 }
 
-/** Puts a design (address text) into the controls; the caller loads the shape. */
-function setDesign(text) {
+/** Puts a design (address text) into the controls; the caller loads the shape. `own` lets the visitor's own mesh through (undo). */
+function setDesign(text, own = false) {
   const values = (box, key) => [...$(box).querySelectorAll('button')].map((b) => b.dataset[key]);
-  const d = decodeDesign(text, { shapes: SHAPES, modes: values('modes', 'mode'), nets: values('nets', 'net'), layouts: values('layouts', 'layout') });
+  const d = decodeDesign(text, { shapes: SHAPES, modes: values('modes', 'mode'), nets: values('nets', 'net'), layouts: values('layouts', 'layout'), own });
   S.shape = d.shape; renderShapeParams();
   $('shape-params').querySelectorAll('input').forEach((inp, i) => { inp.value = d.params[i]; S.params[i] = +inp.value; inp.nextElementSibling.value = inp.value; });
   for (const id of CONTROLS) setControl($(id), d.controls[id]);
@@ -1209,13 +1274,17 @@ function setDesign(text) {
   return d;
 }
 
+function hideFamilies() { for (const f of ['A', 'B', 'G']) if (!$('fam' + f).checked) S.viewer.setFamilyVisible(f, false); }
+
 async function openDesign(text) {
   const d = setDesign(text);
+  record();
+  S.fitted = null; // a design that is opened is framed, or shown in the view it carries
   await loadShape();
   if (S.shape !== d.shape) return; // another shape was picked meanwhile
   const away = d.camera && Math.hypot(d.camera[0] - d.camera[3], d.camera[1] - d.camera[4], d.camera[2] - d.camera[5]);
   if (away > 0.01 * S.size && away < 20 * S.size) S.viewer.setCamera(d.camera); // a view with no direction, or from so far that nothing shows, keeps the fitted one
-  for (const f of ['A', 'B', 'G']) if (!$('fam' + f).checked) S.viewer.setFamilyVisible(f, false);
+  hideFamilies();
   markExample((text || '').replace(/^#/, ''));
 }
 
@@ -1322,6 +1391,7 @@ async function main() {
     if (S.picking && !shift) { togglePicked(p); return; }
     if (!shift) return;
     S.seed = await K('nearestVertex', p[0], p[1], p[2]);
+    record();
     await updateSeedHandle();
     if (S.net !== 'none') traceNet();
   };
@@ -1471,7 +1541,9 @@ async function main() {
       const g = await readMeshFile(file);
       S.file = g; S.seed = -1;
       S.shape = 'file'; renderShapeParams();
+      record();
       await loadShape();
+      remember();
     } catch (err) { alert(err.message); }
   };
   $('file').addEventListener('change', (e) => { if (e.target.files[0]) loadFile(e.target.files[0]); });
@@ -1492,14 +1564,22 @@ async function main() {
   window.addEventListener('keydown', (e) => { if (e.key === 'f' && !e.target.closest('input,select,textarea')) S.viewer.view('iso'); });
 
   // the address follows the design; a pasted address or an example opens one
-  for (const ev of ['change', 'click']) $('panel').addEventListener(ev, remember);
+  for (const ev of ['change', 'click']) $('panel').addEventListener(ev, (e) => { record(e); remember(); });
   S.viewer.controls.addEventListener('end', remember);
-  $('gl').addEventListener('pointerup', () => { remember(); $('stage').classList.add('used'); });
+  $('gl').addEventListener('pointerup', () => { record(); remember(); $('stage').classList.add('used'); });
   $('examples').addEventListener('click', (e) => {
     const i = [...$('examples').children].indexOf(e.target.closest('button'));
     if (i >= 0) openDesign(EXAMPLES[i].hash);
   });
   $('share').addEventListener('click', copyLink);
+  $('undo').addEventListener('click', () => step(-1));
+  $('redo').addEventListener('click', () => step(1));
+  window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.closest?.('input[type=number], input[type=text], textarea')) return; // a typed number has its own undo
+    const k = e.key.toLowerCase(), by = k === 'z' ? (e.shiftKey ? 1 : -1) : k === 'y' && !e.shiftKey ? 1 : 0;
+    if (!by) return;
+    e.preventDefault(); step(by);
+  });
   window.addEventListener('hashchange', () => openDesign(location.hash));
 
   // The design (the address, or the default: a saddle with its asymptotic web) is set

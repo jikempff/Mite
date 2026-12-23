@@ -849,7 +849,14 @@ remains the self-test review page.
       shape; moving the seed needed shift, impossible on touch. Open: solved
       results (structure, kinetics, kit) are not in the link, only their
       settings, so they are run again; picked supports are not in it either;
-      undo / redo over the same text; a list of saved designs.
+      a list of saved designs.
+- [x] App: undo and redo — 2026-12-23. `js/history.js` keeps the design's
+      address text per step, plus the visitor's own mesh and the picked
+      supports; a run of arrow keys on one slider is one step, a turned view is
+      none. Found on the way: releasing a shape slider threw the view back to
+      the fitted one (now only a new surface, or an untouched view, is framed).
+      Open: an undo rebuilds the shape and traces again, so solved results and
+      an AAG optimisation are run again; the steps end with the page.
 - [x] App: kernel in a Web Worker (stop = restart), seed/direction handle,
       quality card, end markers, family toggles, hover, camera presets
       (1.2.2).

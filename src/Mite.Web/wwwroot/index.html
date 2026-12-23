@@ -45,6 +45,8 @@
       <div class="hint mouse">drag orbit · right-drag pan · scroll zoom · hover / click a curve · shift-click the surface to move the seed · drag the green knob to turn the seed direction</div>
     </div>
     <div class="hud hud-tr" id="hud-net"></div>
+    <div class="steps" role="group" aria-label="Undo and redo"><button id="undo" disabled aria-label="Undo"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7"/></svg></button><button id="redo" disabled aria-label="Redo"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13.5 6.5H6a3.5 3.5 0 0 0 0 7h3"/></svg></button></div>
+    <div id="said" class="said" role="status"></div>
     <div class="cam"><button data-view="iso" title="Isometric (f)">iso</button><button data-view="top" title="Top">top</button><button data-view="front" title="Front">front</button><button data-view="side" title="Side">side</button></div>
     <div id="drop" class="drop hidden">Drop an .obj / .stl / .ply</div>
     <div id="busy" class="busy hidden"><span></span><em id="busy-text">computing…</em><button id="cancel" class="ghost small" title="Stop and restart the kernel">stop</button></div>

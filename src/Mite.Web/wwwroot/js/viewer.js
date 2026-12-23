@@ -244,12 +244,16 @@ export class Viewer {
     return r / Math.sin(Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect))) * 1.05;
   }
 
+  /** The fitted view of the current mesh as getCamera() would give it, without moving the camera. */
+  fittedCamera() {
+    const c = this.center || new THREE.Vector3();
+    const p = c.clone().addScaledVector(new THREE.Vector3(-0.55, -0.85, 0.6).normalize(), this._fitDistance(this.sceneRadius));
+    return [...p.toArray(), ...c.toArray()];
+  }
+
   fit() {
-    const r = this.sceneRadius, c = this.center || new THREE.Vector3();
-    this.controls.target.copy(c);
-    const dist = this._fitDistance(r);
-    const dir = new THREE.Vector3(-0.55, -0.85, 0.6).normalize();
-    this.camera.position.copy(c).addScaledVector(dir, dist);
+    const f = this.fittedCamera(), dist = this._fitDistance(this.sceneRadius);
+    this.camera.position.fromArray(f, 0); this.controls.target.fromArray(f, 3);
     this.camera.near = Math.max(0.001, dist / 200);
     this.camera.far = dist * 20;
     this.camera.updateProjectionMatrix();

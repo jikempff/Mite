@@ -20,6 +20,7 @@
 //     envelope over the motion, and lath colours that follow the fold slider.
 //  10.–13. The design in the address (round trip, hostile values, own mesh), the examples, no leaked geometry, the
 //     section bar, and the phone layout with press-and-hold for the seed.
+//  14. Undo and redo (buttons, keys, slider runs, picked supports, own mesh), and the view kept while a surface changes.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -476,6 +477,66 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const st2 = await ph.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { top: r.top, h: r.height, on: document.querySelector('#sections .on')?.textContent }; });
   check(Math.abs(st2.top) < 1 && st2.h > 300 && st2.on === 'Kit', `phone: the model stays on screen while the controls scroll (${JSON.stringify(st2)})`);
   await phone.close();
+  }
+
+  // 14. undo and redo: every kind of change comes back, the view stays, own meshes and picked supports too
+  {
+  const up = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  up.on('pageerror', (e) => errors.push(e.message));
+  const idle = async () => { await up.waitForTimeout(500); await up.waitForFunction(() => !window.__mite.loading && window.__mite.busy <= 0, null, { timeout: 120000 }); await up.waitForTimeout(450); };
+  const slide = (id, v) => up.$eval(id, (e, x) => { e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+  const now = () => up.evaluate(() => { const s = window.__mite, v = (id) => document.getElementById(id); return { text: location.hash.slice(1).replace(/&?cam=[^&]*/, ''), shape: s.shape, seed: s.seed, spacing: v('spacing').value, laths: s.netData ? s.netData.countA + s.netData.countB : 0, picked: s.picked.length, supports: v('supports').value, undo: v('undo').disabled ? '' : v('undo').title, redo: v('redo').disabled ? '' : v('redo').title, said: v('said').textContent, verts: s.stats.vertices }; });
+  const view = () => up.evaluate(() => window.__mite.viewer.getCamera());
+  const apart = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i])));
+  await up.goto(`${base}/index.html?v=${Date.now()}`);
+  await up.waitForFunction(() => window.__mite?.netData, null, { timeout: 180000 }); await idle();
+  const u0 = await now();
+  check(!u0.undo && !u0.redo, 'nothing to undo on a fresh page');
+  await up.mouse.move(700, 250); await up.mouse.down(); await up.mouse.move(790, 300, { steps: 5 }); await up.mouse.up(); await idle(); await idle();
+  const turned = await view();
+  check(!(await now()).undo, 'turning the view is not a step');
+  await slide('#shape-params input', 2.6); await idle();
+  check(apart(turned, await view()) < 0.02, 'a new size of the same surface keeps the view you turned to');
+  await slide('#spacing', 6); await idle();
+  const u2 = await now();
+  check(u2.laths < u0.laths && /^Undo: spacing \(/.test(u2.undo), `the button names what it takes back ("${u2.undo}")`);
+  await up.keyboard.down('Shift'); await up.mouse.click(480, 420); await up.keyboard.up('Shift'); await idle();
+  const u3 = await now();
+  await up.keyboard.press('Control+z'); await idle();
+  const back = await now();
+  check(u3.seed >= 0 && back.seed === -1 && back.laths === u2.laths && back.text === u2.text, `Ctrl+Z brings the seed back (${u3.seed} → auto, ${back.laths} laths)`);
+  check(back.said === 'Undone: seed' && apart(turned, await view()) < 0.02, `undo says what it did ("${back.said}") and keeps the view`);
+  await up.click('#undo'); await up.click('#undo'); await idle(); // two at once: the second overtakes the first
+  const start = await now();
+  check(start.text === u0.text && start.laths === u0.laths && start.verts === u0.verts && !start.undo, `back to the first design (${start.laths} laths)`);
+  for (const k of ['Control+Shift+z', 'Control+y', 'Control+y']) await up.keyboard.press(k);
+  await idle();
+  const again = await now();
+  check(again.text === u3.text && again.seed === u3.seed && again.laths === u3.laths && !again.redo, `redo replays all three (${again.text})`);
+  await up.keyboard.press('Control+z'); await idle(); await up.click('#modes [data-mode=K]'); await idle();
+  check(!(await now()).redo && /^Undo: analysis/.test((await now()).undo), 'a new change ends the redo');
+  await up.focus('#width'); for (let i = 0; i < 4; i++) await up.keyboard.press('ArrowRight'); await idle();
+  await up.keyboard.press('Control+z'); await idle();
+  check(await up.$eval('#width', (e) => e.value) === '60', 'four presses of an arrow key on a slider are one step');
+  await up.focus('#defscale'); const typed = (await now()).text; await up.keyboard.press('Control+z'); await idle();
+  check((await now()).text === typed, 'Ctrl+Z in a number field leaves the design alone');
+  await up.evaluate(() => document.activeElement.blur());
+  // picked supports: a node picked in the viewport, then lost to another setting
+  await up.selectOption('#supports', 'picked'); await up.click('#pick');
+  const end = await up.evaluate(() => { const s = window.__mite, p = s.viewer.center.clone().fromArray(s.netData.a[Math.floor(s.netData.a.length / 2)][0]).project(s.viewer.camera), r = document.getElementById('gl').getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; });
+  for (const d of [[3, 0], [-3, 0], [0, 3], [0, -3], [8, 0], [-8, 0], [0, 8], [0, -8]]) { if ((await now()).picked) break; await up.mouse.click(end[0] + d[0], end[1] + d[1]); await up.waitForTimeout(100); }
+  await idle();
+  const p1 = await now();
+  await slide('#res', 32); await idle(); const p2 = await now();
+  await up.click('#undo'); await idle(); const p3 = await now();
+  check(p1.picked === 1 && p2.picked === 0 && p3.picked === 1 && p3.supports === 'picked', `picked supports come back (${p1.picked} → ${p2.picked} → ${p3.picked})`);
+  // the visitor's own mesh, left for an example by mistake
+  await up.setInputFiles('#file', { name: 'own.obj', mimeType: 'text/plain', buffer: Buffer.from('v 0 0 0\nv 1 0 .2\nv 2 0 0\nv 0 1 .2\nv 1 1 -.2\nv 2 1 .2\nv 0 2 0\nv 1 2 .2\nv 2 2 0\nf 1 2 5 4\nf 2 3 6 5\nf 4 5 8 7\nf 5 6 9 8\n') });
+  await up.waitForFunction(() => window.__mite.shape === 'file'); await idle();
+  await up.click('#examples button:nth-child(2)'); await idle();
+  const e1 = await now(); await up.click('#undo'); await idle(); const e2 = await now();
+  check(e1.shape === 'catenoid' && e2.shape === 'file' && e2.verts === 9 && e2.text === '', `your own mesh comes back after an example (${e2.shape}, ${e2.verts} vertices), and stays out of the address`);
+  await up.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));
