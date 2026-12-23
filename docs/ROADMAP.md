@@ -2522,7 +2522,8 @@ Plan
       at the joints twists uniformly between them, so its twist energy does
       not converge to ½GJ∫(√−K)² ds along the surface curve with
       subdivision — the surface value is an upper bound.
-      Open: actuation forces (gradient of Π along the driver), a true
+      Open: actuation forces (gradient of Π along the driver) — done
+      2026-12-23, below; a true
       energy-minimising solve between the drivers (currently the geometric
       LM solution is read elastically, the rest-relative bending term is a
       regulariser, not EI), twist energy of the *change* of τ against the
@@ -2593,11 +2594,41 @@ Plan
       predictor (Kumar & Pellegrino's higher-order compatibility) instead of
       the kick, which would also give the branch tangent at any bifurcation
       along a motion; the scissor drive on a chosen ring of joints (a hub
-      motor) and the actuation force along the drive (gradient of Π); gravity
+      motor; the actuation force along the drive is done 2026-12-23, below); gravity
       as a linear potential instead of the quadratic `GroundWeight`; the
       press states before the flat kit in the app's deploy drive, as the
       `KineticMotion.Sequence` of 2026-11-11 gives Grasshopper and the bench
       (its slider would run −1 … 1 and the status line name the stage).
+- [x] Drive forces along the motion — 2026-12-23, `Kinetics/KineticDrive`,
+      Net Kinetics `Force` (19) and `Balance` (20) outputs appended (core:
+      additions only). With ideal hinges and supports the drivers' power is
+      the change of E = Π + V, so F = (dE/dt) / Σ|dq_i/dt| over the solved
+      states (Castigliano's first theorem, which needs an elastic but not a
+      linear structure: Chen, Ma, Bai, Zhu, Magleby & Howell 2021, J.
+      Computing and Information Science in Engineering 21(6), 064501); q_i =
+      cable lengths, moved points, pressed lath ends (N) or scissor angles
+      (N·m). Wan, Man, Crolla & Schling 2025 evaluate the same two readings,
+      actuation forces and energy shifts (abstract; the paper is paywalled).
+      Exact tests (`KineticDriveTests`, 8): the hyperboloid's Π(β) =
+      2nΣ½GJΔθ²/l against its ring diameter — worst error over the motion
+      1.9 / 0.54 / 0.14 % with 10 / 20 / 40 steps (at the ends, where the
+      difference is one-sided) and the same on the solved motion; the waist
+      scissor's moment Π'(β)/2 within 0.2 %; three cables of one symmetry a third
+      each to 1e-6; the balance of twist and weight at fold 0.375 read at
+      0.3753; a lifted net's weight to 1e-9 in metres and millimetres; an
+      energy maximum named unstable. Findings: (1) closing the ring of a
+      hyperboloid or a catenoid *releases* twist: the net runs ahead of the
+      cables, which hang slack in every state (catenoid, upright 80 × 12 mm,
+      500 kg/m³: −272 … −127 N per cable, 230 J released) — such a canopy
+      needs a brake, not a winch, and a cable the other way to open it again;
+      (2) one motion fixes the total power, not its split between drivers.
+      Open: the split for unlike drivers (the constraint Jacobian's
+      least-squares forces, or one perturbed solve per driver); joint friction
+      (a moment per joint × its rotation adds to the work; needs a measured
+      value); the reaction at the supports; `Force` in Kinetic State at the
+      fold on its slider; the force curve in the app's energy diagram and the
+      bench; the energy-minimising solve above, which can only lower Π where
+      the net is not a one-degree-of-freedom mechanism.
 - [ ] Then the design side of Wan et al.: given a target family of surfaces
       (open/closed canopy), find the net whose motion passes through both —
       alternate the kinetic solve with the layout solve.

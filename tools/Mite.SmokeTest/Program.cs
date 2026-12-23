@@ -1030,7 +1030,28 @@ internal static class Tests
                 SetInputs(c, (8, 4));
             },
             c => Expect(CurveCount(c, 0) == 3 && Points(c, 2).Count == 9 && Numbers(c, 8).Max() < 1e-6,
-                $"3 A laths / 9 joints / drift < 1e-6, got {CurveCount(c, 0)} / {Points(c, 2).Count} / {Numbers(c, 8).Max():E1}"));
+                $"3 A laths / 9 joints / drift < 1e-6, got {CurveCount(c, 0)} / {Points(c, 2).Count} / {Numbers(c, 8).Max():E1}")
+                && Expect(Numbers(c, 19).Count == 5 && Numbers(c, 19).All(f => f == 0) && Numbers(c, 20).Count == 0,
+                    $"straight rods in a plane store nothing: Force 0 in 5 states, no Balance; got {string.Join(", ", Numbers(c, 19))}"));
+
+        // Net Kinetics, Force: a hyperboloid of straight rods whose top ring a cable closes (β 40° → 55°): the rods untwist,
+        // so Energy falls, the net runs ahead of the cable and Force is negative in every state
+        TestComponent("Net Kinetics (Force on a cable)",
+            new Mite.Grasshopper.Components.NetKineticsComponent(),
+            c =>
+            {
+                var (p, laths, _) = Mite.Core.Kinetics.ScissorNet.HyperboloidMechanism(12, 2, 1.0, 40 * Math.PI / 180);
+                var (q, _, _) = Mite.Core.Kinetics.ScissorNet.HyperboloidMechanism(12, 2, 1.0, 55 * Math.PI / 180);
+                Rhino.Geometry.Point3d At(int i) => new Rhino.Geometry.Point3d(p[i].X, p[i].Y, p[i].Z);
+                Rhino.Geometry.LineCurve Rod(int l) => new Rhino.Geometry.LineCurve(At(laths[l][0]), At(laths[l][laths[l].Length - 1]));
+                SetCurveList(c, 0, Enumerable.Range(0, 12).Select(Rod).ToArray());
+                SetCurveList(c, 1, Enumerable.Range(12, 12).Select(Rod).ToArray());
+                SetPointList(c, 2, At(2));                                       // a waist joint held
+                ((Grasshopper.Kernel.Parameters.Param_Line)c.Params.Input[5]).PersistentData.Append(new Grasshopper.Kernel.Types.GH_Line(new Rhino.Geometry.Line(At(4), At(34))));
+                SetInputs(c, (6, (q[4] - q[34]).Length), (8, 5), (19, 0.05));
+            },
+            c => Expect(Numbers(c, 19).Count == 6 && Numbers(c, 19).All(f => f < 0) && Numbers(c, 14).Last() < Numbers(c, 14)[0],
+                $"6 negative forces and a falling energy, got {string.Join(", ", Numbers(c, 19).Select(f => f.ToString("G3")))}"));
 
         // Net Kinetics, Deploy 1: the same flat lattice on a table, every scissor opened to 60° without a kick:
         // a grid of straight rods shears in its plane (the lazy tongs is exact), the joints read 60°, the spacing holds
