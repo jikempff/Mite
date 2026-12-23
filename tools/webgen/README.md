@@ -37,5 +37,4 @@ build artifact; raise `--min` there when `notes.py` gains checks.
   PASS, then the find box, facets, keys and issue link driven in Chromium:
   `node bench-smoke.js site/index.html [light|dark]` (needs `playwright`).
 
-`site/index.html` is self-contained (≈1 MB) and is published as a Claude
-artifact; open it locally in any browser as well.
+`site/index.html` is self-contained (≈1 MB) and is published as a web page; open it locally in any browser as well.
