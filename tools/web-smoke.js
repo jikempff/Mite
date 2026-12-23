@@ -483,7 +483,15 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   {
   const up = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   up.on('pageerror', (e) => errors.push(e.message));
-  const idle = async () => { await up.waitForTimeout(500); await up.waitForFunction(() => !window.__mite.loading && window.__mite.busy <= 0, null, { timeout: 120000 }); await up.waitForTimeout(450); };
+  // idle: nothing computing, the address written, and the view at rest (it glides on after a drag, by frames and not by time: a slow runner takes seconds)
+  const idle = async () => {
+    await up.waitForTimeout(500);
+    await up.waitForFunction(() => {
+      const s = window.__mite, cam = s.viewer.getCamera(), last = window.__lastCam;
+      window.__lastCam = cam;
+      return !s.loading && s.busy <= 0 && !s.addressDue && !!last && cam.every((x, i) => Math.abs(x - last[i]) < 1e-4);
+    }, null, { timeout: 120000 });
+  };
   const slide = (id, v) => up.$eval(id, (e, x) => { e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
   const now = () => up.evaluate(() => { const s = window.__mite, v = (id) => document.getElementById(id); return { text: location.hash.slice(1).replace(/&?cam=[^&]*/, ''), shape: s.shape, seed: s.seed, spacing: v('spacing').value, laths: s.netData ? s.netData.countA + s.netData.countB : 0, picked: s.picked.length, supports: v('supports').value, undo: v('undo').disabled ? '' : v('undo').title, redo: v('redo').disabled ? '' : v('redo').title, said: v('said').textContent, verts: s.stats.vertices }; });
   const view = () => up.evaluate(() => window.__mite.viewer.getCamera());

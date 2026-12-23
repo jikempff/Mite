@@ -66,7 +66,7 @@ const S = {
   lath: null, selected: null, lathUtil: null,
   frame: null, aag: null, kin: null, kit: null, panels: null, pieces: null, kinTimer: null, drive: 'flatten', picked: [], picking: false,
   busy: 0, gen: 0, loading: false, layout: 3,
-  history: new History(), fitted: null, cameraHome: null,
+  history: new History(), fitted: null, cameraHome: null, addressDue: false,
 };
 
 function busy(on, text) {
@@ -1186,8 +1186,10 @@ let rememberTimer = null;
 /** Writes the design into the address once the user pauses; no history entry, so Back still leaves the page. */
 function remember() {
   clearTimeout(rememberTimer);
+  S.addressDue = true; // until it is written: the smoke test waits for it
   rememberTimer = setTimeout(() => {
     if (S.busy > 0 || S.loading) { remember(); return; }
+    S.addressDue = false;
     const text = designText(); // null on the visitor's own mesh: no address, and no example is the active one
     history.replaceState(null, '', text ? '#' + text : location.pathname + location.search);
     markExample(text);
@@ -1391,7 +1393,7 @@ async function main() {
     if (S.picking && !shift) { togglePicked(p); return; }
     if (!shift) return;
     S.seed = await K('nearestVertex', p[0], p[1], p[2]);
-    record();
+    record(); remember(); // the release's own remember() may have run before the kernel answered
     await updateSeedHandle();
     if (S.net !== 'none') traceNet();
   };
