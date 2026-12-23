@@ -3850,6 +3850,22 @@
     "desc": "The whole solved motion (appended 2026-11-04): wire it into Kinetic State to read the net at any fold — between the solved states, or to bake one. With Flatten and Deploy it is the whole assembly on one axis: the press at Fold −1 (the design) … 0 (the kit flat on the table), the deployment at 0 … 1",
     "access": "item",
     "default": null
+   },
+   {
+    "name": "Force",
+    "nick": "Fc",
+    "type": "Number",
+    "desc": "Per state: the force each driver has to give (N; the moment in N·m per scissor with Deploy 1) — the slope of Energy over the drivers' total stroke, as one rope on one winch through every cable. Positive: the net resists; negative: it runs ahead and has to be held back (a cable being shortened hangs slack there). Exact for one driver or drivers of one symmetry; no friction; set Density or the weight is left out. NaN where no driver moves",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "Balance",
+    "nick": "Bl",
+    "type": "Number",
+    "desc": "Folds where the drivers carry nothing (Force passes through zero) and the net holds itself, read between the states; the Report says which are stable and which are snap-through points",
+    "access": "list",
+    "default": null
    }
   ]
  },

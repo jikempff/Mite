@@ -108,6 +108,17 @@ NOTES['Net Kinetics']['checks'] = list(NOTES['Net Kinetics']['checks']) + [
      "(()=>{const d=N.kinDeploy;const o=d.own,a=d.angles;const okA=a.closedForm<1e-12&&a.perJointErr<1e-7&&a.perJointMiss<1e-6&&a.perJointDrift<1e-9&&a.oneAngleErr>1e-2&&a.oneAngleMiss>1;const okO=o.converged&&o.rms<0.1&&o.max<0.5&&Math.abs(o.rms-d.rms)<0.03&&o.agree<0.05&&o.scissorMiss<d.rows[d.rows.length-1].scissorMiss+1&&o.drift<2e-3&&o.asymDeg<0.3&&o.targetMin>85&&o.targetMax<95;return [okA&&okO,'hyperboloid β 30° → 60°, '+a.rods+' rods: design angles '+a.waistDeg+'° at the waist, '+a.levelDeg+'° at level 2 (closed form cos²β cos(2πm/n) − sin²β to '+a.closedForm.toExponential(1)+'); driven per joint the grid reaches the β = 60° closed form to '+a.perJointErr.toExponential(1)+' (scissor miss '+a.perJointMiss.toExponential(1)+'°, drift '+a.perJointDrift.toExponential(1)+'), one angle for all leaves it '+a.oneAngleErr.toExponential(1)+' off with '+a.oneAngleMiss+'° of scissor miss ('+a.ms+' ms). Enneper kit to its own angles ('+o.targetMin+'° … '+o.targetMax+'°): rms '+o.rms+' × spacing vs '+d.rms+' with 90°, the two deployed shapes '+o.agree+' apart, scissors within '+o.scissorMiss+'°, '+o.contacts+' ends down, rise '+o.rise+' of '+d.designRise+', '+o.ms+' ms'];})()"),
 ]
 
+# what the drivers have to do (2026-12-23)
+NOTES['Net Kinetics']['expect'] = list(NOTES['Net Kinetics']['expect']) + [
+    "Force says what each driver has to give in every state: the slope of the energy over the drivers' total stroke (Castigliano's first theorem along the motion), as one rope on one winch through every cable. Positive: the net resists; negative: it runs ahead and has to be held back — a cable cannot push, so it hangs slack there. Balance lists the folds where the force is zero and the net holds itself. Friction in the joints is not included; set Density to include the weight. On the catenoid view both cables are slack in all 6 states (−272 N to −127 N): the ring closes by itself and has to be braked.",
+]
+NOTES['Net Kinetics']['checks'] = list(NOTES['Net Kinetics']['checks']) + [
+    ("Force on the hyperboloid's cable: the closed form −(dΠ/dβ)/(dL/dβ), the error falling to about a quarter when the steps double",
+     "(()=>{const d=N.kinDrive;const a=d.force12/d.force24,b=d.force24/d.force48;return [d.force48<3e-3&&a>3&&a<5.5&&b>3&&b<5.5&&d.solvedDiff<1e-6&&Math.abs(d.work-d.energyChange)<1e-9,'worst error over the motion '+(100*d.force12).toFixed(2)+' % / '+(100*d.force24).toFixed(2)+' % / '+(100*d.force48).toFixed(2)+' % with 12 / 24 / 48 steps; solved motion = exact motion to '+d.solvedDiff.toExponential(1)+'; force '+d.force[0].toFixed(0)+' … '+d.force[d.force.length-1].toFixed(0)+' N (the net runs ahead of the cable), work '+d.work.toFixed(1)+' J']})()"),
+    ("Balance: with the weight that carries the twist at β = 47.5° the grid stands by itself at Fold 0.5",
+     "(()=>{const d=N.kinDrive;const b=d.balances;return [b.length===1&&b[0].stable&&Math.abs(b[0].fold-0.5)<2e-3,b.length+' balance, '+(b[0].stable?'stable':'unstable')+', at Fold '+b[0].fold.toFixed(4)+' (exact 0.5); the cable is slack in '+d.slackW+' of '+d.statesW+' states, up to there']})()"),
+]
+
 
 # ---------- Mode menus (ROADMAP B) ----------
 # Every component with mode inputs gets one more self-test: its right-click

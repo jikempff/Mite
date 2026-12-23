@@ -587,7 +587,17 @@ state the unactuated grid settles into, and `Ok` says whether the whole
 motion stays within the limit. On the catenoid the upright laths sit at
 utilization 1.37 from twist alone at rest (√−K·t/√3 at the throat) and relax
 as the ring closes, so the natural state is the closed one and the cables
-would hold it open. A lath has to survive every state it passes through, not
+would hold it open. `Fc` puts numbers on that: the force each driver has to
+give in every state, the slope of `En` over the drivers' total stroke — in N per
+cable or moved point, in N·m per scissor with `Dp` = 1. Positive means the net
+resists, negative that it runs ahead and has to be held back; a cable cannot
+push, so a remark counts the states where it would hang slack (all of them on
+this catenoid: brake it with a second cable that pulls the other way). `Bl`
+lists the folds where the force is zero and the net holds itself; the Report
+says whether it returns there or snaps through. Set `Rho`, or the weight is left
+out; joint friction is never in it; use 20 or more `St` when you want the force
+to a per cent; several cables are taken to share one force, like one rope on one
+winch. A lath has to survive every state it passes through, not
 only the ends: the Report's "Through the motion" line counts the laths that stay
 within `E` in every state and names the worst one (its index in `Ul`), the fold
 where it peaks and whether bending (kn or kg) or twist governs — to see it per
