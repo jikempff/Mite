@@ -1178,7 +1178,7 @@ function remember() {
   clearTimeout(rememberTimer);
   rememberTimer = setTimeout(() => {
     if (S.busy > 0 || S.loading) { remember(); return; }
-    const text = designText() || '';
+    const text = designText(); // null on the visitor's own mesh: no address, and no example is the active one
     history.replaceState(null, '', text ? '#' + text : location.pathname + location.search);
     markExample(text);
   }, 400);
@@ -1213,7 +1213,8 @@ async function openDesign(text) {
   const d = setDesign(text);
   await loadShape();
   if (S.shape !== d.shape) return; // another shape was picked meanwhile
-  if (d.camera) S.viewer.setCamera(d.camera);
+  const away = d.camera && Math.hypot(d.camera[0] - d.camera[3], d.camera[1] - d.camera[4], d.camera[2] - d.camera[5]);
+  if (away > 0.01 * S.size && away < 20 * S.size) S.viewer.setCamera(d.camera); // a view with no direction, or from so far that nothing shows, keeps the fitted one
   for (const f of ['A', 'B', 'G']) if (!$('fam' + f).checked) S.viewer.setFamilyVisible(f, false);
   markExample((text || '').replace(/^#/, ''));
 }

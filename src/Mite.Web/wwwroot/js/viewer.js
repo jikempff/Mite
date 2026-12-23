@@ -388,7 +388,7 @@ export class Viewer {
   }
 
   clearDirectionHandle() {
-    if (this.dirHandle) { this.handlesGroup.remove(this.dirHandle); this.dirHandle = null; }
+    if (this.dirHandle) { this.handlesGroup.remove(this.dirHandle); this.dirHandle.geometry.dispose(); this.dirHandle.material.dispose(); this.dirHandle = null; }
     this.clearOverlay('dirline'); this.clearOverlay('dirbase');
   }
 
@@ -601,7 +601,7 @@ export class Viewer {
   }
 
   clearHandles() {
-    for (const h of [...this.handlesGroup.children]) { if (h.userData.kind === 'dir') continue; this.handlesGroup.remove(h); h.material.dispose(); }
+    for (const h of [...this.handlesGroup.children]) { if (h.userData.kind === 'dir') continue; this.handlesGroup.remove(h); h.geometry.dispose(); h.material.dispose(); }
   }
 
   /** The camera as [position, target], and back: a shared design opens on the view it was left on. */

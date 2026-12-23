@@ -18,7 +18,7 @@
 //  6.–8. Lath sections, structure, kinetics.
 //  9. Kinetic strain per state: one utilization per lath and state, the
 //     envelope over the motion, and lath colours that follow the fold slider.
-//  10.–13. The design in the address (round trip, hostile values), the examples, the
+//  10.–13. The design in the address (round trip, hostile values, own mesh), the examples, no leaked geometry, the
 //     section bar, and the phone layout with press-and-hold for the seed.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
@@ -423,6 +423,18 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const b0 = await design(bad);
   check(b0.shape === 'saddle' && b0.net === 'asymptotic' && b0.layout === 3 && b0.seed === -1 && b0.width === '400' && b0.spacing === '4' && b0.laths > 0, `a broken or hostile address falls back to sane values (${JSON.stringify(b0).slice(0, 120)}…)`);
   await bad.close();
+  for (const cam of ['0,0,0,0,0,0', '9000,9000,9000,0,0,0']) {
+    const lost = await open('#cam=' + cam);
+    const d = await lost.evaluate(() => { const c = window.__mite.viewer.getCamera(); return Math.hypot(c[0] - c[3], c[1] - c[4], c[2] - c[5]) / window.__mite.size; });
+    check(d > 0.3 && d < 5, `a link whose view shows nothing (cam=${cam}) opens on the fitted view (${d.toFixed(2)} sizes away)`);
+    await lost.close();
+  }
+  const own = await open('');
+  await own.setInputFiles('#file', { name: 'own.obj', mimeType: 'text/plain', buffer: Buffer.from('v 0 0 0\nv 1 0 .2\nv 2 0 0\nv 0 1 .2\nv 1 1 -.2\nv 2 1 .2\nv 0 2 0\nv 1 2 .2\nv 2 2 0\nf 1 2 5 4\nf 2 3 6 5\nf 4 5 8 7\nf 5 6 9 8\n') });
+  await own.waitForFunction(() => window.__mite.shape === 'file' && !window.__mite.loading && window.__mite.busy <= 0, null, { timeout: 60000 });
+  await own.waitForFunction(() => !document.querySelector('#examples .on'), null, { timeout: 20000 }).catch(() => {});
+  check(await own.$$eval('#examples .on', (b) => b.length) === 0 && (await own.evaluate(() => location.hash)) === '', 'on your own mesh no example is marked as open and the address stays plain');
+  await own.close();
   // 11. every example opens and traces
   for (let i = 0; i < await d0.$$eval('#examples button', (b) => b.length); i++) {
     await d0.click(`#examples button:nth-child(${i + 1})`);
@@ -431,6 +443,14 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
     const ex = await d0.evaluate((k) => { const b = document.querySelectorAll('#examples button')[k]; return { name: b.textContent, on: b.classList.contains('on'), laths: window.__mite.netData.countA + window.__mite.netData.countB, shape: window.__mite.shape, warn: document.getElementById('net-warn').textContent }; }, i);
     check(ex.on && ex.laths > 0, `example "${ex.name}" opens (${ex.shape}, ${ex.laths} laths)`);
   }
+  // the viewer frees what it replaces: the same designs again leave no more geometry on the graphics card
+  const settle = async () => { await d0.waitForTimeout(400); await d0.waitForFunction(() => window.__mite.netData && !window.__mite.loading && window.__mite.busy <= 0, null, { timeout: 120000 }); await d0.waitForTimeout(500); };
+  const round = async () => {
+    for (const hash of ['#s=loft', '#s=dome&n=chebyshev&count=10', '#s=wave&n=conjugate', '#s=saddle']) { await d0.evaluate((h) => { location.hash = h; }, hash); await settle(); }
+    return d0.evaluate(() => window.__mite.viewer.renderer.info.memory.geometries);
+  };
+  const kept = [await round(), await round(), await round()];
+  check(kept[2] === kept[0], `opening the same designs again leaks no geometry (${kept.join(' → ')})`);
   // 12. the section bar goes to a block and names the one in view
   await d0.click('#sections [data-to=kinetics-block]'); await d0.waitForTimeout(1200);
   const nav = await d0.evaluate(() => ({ on: document.querySelector('#sections .on')?.textContent, gap: document.getElementById('kinetics-block').getBoundingClientRect().top - document.getElementById('sections').getBoundingClientRect().bottom, n: document.querySelectorAll('#sections button').length }));
