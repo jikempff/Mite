@@ -21,6 +21,7 @@
 //  10.–13. The design in the address (round trip, hostile values, own mesh), the examples, no leaked geometry, the
 //     section bar, and the phone layout with press-and-hold for the seed.
 //  14. Undo and redo (buttons, keys, slider runs, picked supports, own mesh), and the view kept while a surface changes.
+//  15. One result at a time on the model (pieces, structure, motion), the legend matching the colours, and the switch between them.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -545,6 +546,46 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const e1 = await now(); await up.click('#undo'); await idle(); const e2 = await now();
   check(e1.shape === 'catenoid' && e2.shape === 'file' && e2.verts === 9 && e2.text === '', `your own mesh comes back after an example (${e2.shape}, ${e2.verts} vertices), and stays out of the address`);
   await up.close();
+  }
+
+  // 15. one result at a time: each takes the others off the model, the legend belongs to the colours, and the switch brings them back
+  {
+  const rs = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  rs.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => rs.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  const seen = () => rs.evaluate(() => {
+    const s = window.__mite, v = s.viewer, col = window.__miteUtilColour, of = { net: s.lathUtil, structure: s.frame?.lathUtilization, motion: s.kin?.states[s.kinShown].lathUtil }[s.show];
+    const na = v.curveObjects.filter((o) => o.family === 'A').length;
+    let off = 0; // how far the colours drawn are from the ones of the result shown
+    if (of) for (const o of v.curveObjects) { const c = o.line.material.color, x = col(of[(o.family === 'A' ? 0 : na) + o.index]); if (o !== v.selected) off = Math.max(off, Math.abs(c.r - x[0]), Math.abs(c.g - x[1]), Math.abs(c.b - x[2])); }
+    const tags = [...new Set(v.overlayGroup.children.filter((c) => c.visible).map((c) => c.userData.tag))];
+    const kinds = tags.map((t) => /^piece|^cuts$|^notches$/.test(t) ? 'pieces' : /^supports$|^deformed$/.test(t) ? 'structure' : t === 'design' ? 'motion' : /^crossings$|^ends$|^sweepAll$|^panels/.test(t) ? 'net' : null).filter(Boolean);
+    const u = document.getElementById('ulegend');
+    return { show: s.show, layers: [...new Set(kinds)].join(), off, curves: v.curveObjects.filter((o) => o.line.visible).length, legend: u.classList.contains('hidden') ? '' : document.getElementById('ulegend-title').textContent,
+      switch: document.getElementById('shown').classList.contains('hidden') ? '' : [...document.querySelectorAll('#shown button:not(.hidden)')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' '), opacity: v.mesh.material.opacity };
+  });
+  const tell = (x) => `${x.switch || 'no switch'}; layers ${x.layers || 'none'}; legend "${x.legend}"`;
+  await rs.goto(`${base}/index.html?v=${Date.now()}#crossings=1&colorutil=1&spacing=8`); await idle();
+  const r0 = await seen();
+  check(r0.switch === '' && r0.layers === 'net' && r0.off < 1e-6 && /strain/.test(r0.legend), `no result, no switch (${tell(r0)})`);
+  await rs.click('#piecesrun'); await idle(); const r1 = await seen();
+  check(r1.switch === 'net pieces*' && r1.layers === 'pieces' && r1.curves === 0 && r1.legend === '', `pieces alone on the model (${tell(r1)})`);
+  await rs.click('#frame'); await idle(); const r2 = await seen();
+  check(r2.switch === 'net pieces structure*' && r2.layers === 'structure' && r2.curves === r0.curves && r2.off < 1e-6 && /stress/.test(r2.legend), `structure: the laths carry the stress the legend names (${tell(r2)}, Δ ${r2.off.toExponential(1)})`);
+  await rs.click('#drives [data-drive=deploy]'); await rs.click('#kinrun'); await idle(); const r3 = await seen();
+  check(r3.switch === 'net pieces structure motion*' && r3.layers === 'motion' && r3.off < 1e-6 && /fold/.test(r3.legend) && r3.opacity < 0.2, `motion alone, with its dashed design (${tell(r3)})`);
+  await rs.uncheck('#famA'); await rs.$eval('#kfold', (e) => { e.value = 2; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  const r4 = await seen(); await rs.check('#famA');
+  check(r4.show === 'motion' && r4.curves > 0 && r4.curves < r3.curves, `a hidden family stays hidden along the motion (${r4.curves} of ${r3.curves} laths)`);
+  const back = {};
+  for (const k of ['pieces', 'structure', 'motion', 'net']) { await rs.click(`#shown [data-show=${k}]`); back[k] = await seen(); }
+  check(Object.entries(back).every(([k, x]) => x.show === k && x.layers === k && x.off < 1e-6) && back.net.legend === r0.legend && back.net.opacity === r0.opacity && back.net.curves === r0.curves, `the switch brings each back without solving again (${Object.values(back).map((x) => x.layers).join(' → ')})`);
+  await rs.click('#shown [data-show=structure]'); await rs.uncheck('#crossings');
+  check((await seen()).show === 'net', 'a setting of the net shows the net');
+  await rs.check('#diagonals'); await idle();
+  const r5 = await seen();
+  check(r5.switch === '' && (await rs.$eval('#frame-stats', (e) => e.textContent)) === '' && await rs.$eval('#kin-result', (e) => e.classList.contains('hidden')), `other laths, and the old results are gone (${tell(r5)})`);
+  await rs.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));

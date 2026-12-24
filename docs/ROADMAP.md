@@ -850,6 +850,12 @@ remains the self-test review page.
       results (structure, kinetics, kit) are not in the link, only their
       settings, so they are run again; picked supports are not in it either;
       a list of saved designs.
+- [x] App: one result at a time — 2026-12-24. `showResult` in `app.js` is the
+      only place that draws the net, the pieces, the structure or the motion;
+      it takes the others off, so the legend belongs to the colours on screen.
+      A switch over the model brings a computed result back. Open: changing
+      the lath section or the loads leaves the old structure, pieces and
+      motion figures in the panel until they are run again; nothing says so.
 - [x] App: undo and redo — 2026-12-23. `js/history.js` keeps the design's
       address text per step, plus the visitor's own mesh and the picked
       supports; a run of arrow keys on one slider is one step, a turned view is
