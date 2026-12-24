@@ -1,9 +1,9 @@
-# Food4Rhino listing — Mite 1.7.0
+# Food4Rhino listing — Mite 1.8.0
 
 Paste-ready copy for https://www.food4rhino.com/en/app/mite-curvature-form-finding-and-gridshell-nets-grasshopper
 (edit form; the address follows the title since 1.5.1 — the old /en/app/mite still shows the 1.3.2 page). Images
 to upload are listed at the end; the package itself goes up with
-`yak push dist/mite-1.7.0-rh8_0-any.yak`, which also sets the package icon (1.6.0 is on the server; 1.7.0 adds lateral–torsional buckling, faster kinetics, the deployment in the browser, runtime messages that name the value to enter and the previews in the palette).
+`yak push dist/mite-1.8.0-rh8_0-any.yak`, which also sets the package icon (1.7.0 is on the server; 1.8.0 adds the nonlinear load path, the drivers' force, GGG webs, press and deployment as one motion, and messages that say why a net is empty).
 
 ## Title
 Mite — curvature, form finding and gridshell nets for Grasshopper
@@ -32,8 +32,8 @@ rotational webs). An AAG option makes one family of node diagonals geodesic:
 gridshells of three families of straight flat slats, two upright and one
 lying on the surface (Schling, Wang, Hoyer & Pottmann 2022) — node to node or
 through the lath midpoints (tri-hex), at a chosen crossing angle. AGG Web gives
-the two-geodesic counterpart, Web Propagation grows an AAG web free in space
-from a drawn boundary strip (Wang, Almaskin & Pottmann 2025).
+the two-geodesic counterpart, Web Propagation grows an AAG or all-geodesic (GGG)
+web free in space from a drawn boundary strip (Wang, Almaskin & Pottmann 2025).
 
 **Nets.** Asymptotic nets (both families of zero-normal-curvature curves,
 combed labels, minimum crossing angle), geodesic nets (straightest geodesics
@@ -49,10 +49,10 @@ to bending and twist strains for the chosen section — flat or upright strip,
 round bar or your own profile; Gridshell Analysis solves the whole net as a
 beam frame with one section per lath family (crossings and T-junctions coupled,
 laths stacked in layers joined through their lever arm, supports on the border,
-utilisation per lath, linear and lateral–torsional buckling factors and mode
-shapes). Runtime messages say what was measured and the value to enter: a
+utilisation per lath, linear and lateral–torsional buckling factors with mode
+shapes, and the nonlinear load path of the imperfect net). Runtime messages say what was measured and the value to enter: a
 modulus typed in GPa, a mesh with non-manifold edges or separate parts, an input
-set for a mode that is off.
+set for a mode that is off, the reason a net came back empty.
 
 **Fabrication.** Lath Sweep (rectangular, round or custom sections, flat or
 upright — one profile for every curve, and the same profile the strain check
@@ -67,16 +67,27 @@ slider) and reads every state elastically: bending and twist strains of each
 lath, the strain energy along the motion and the natural, least-energy state.
 Kinetic Supports and Kinetic Drivers set it up as one wire each, Mechanism
 Modes shows how a net can move before you drive it, Kinetic State reads any
-moment of a motion to bake or pass on. A flat kit deploys by opening every
+moment of a motion to bake or pass on, and Net Kinetics gives the force the
+drivers need along the way. A flat kit deploys by opening every
 scissor to its own design angle — in Grasshopper and in the browser.
 
 **Tested against analytic truth.** Cylinder, hyperboloid, catenoid, Enneper,
 ruled patches and Schwarz D are part of the test suite with closed-form
 curvature, rulings and asymptotic directions; every algorithm is checked
 where the answer is exact. The same library runs in the browser at
-kempffsele.me/mite — try a net on your own OBJ before installing anything.
+kempffsele.me/mite — start from an example or your own OBJ, and share the design
+by its link, before installing anything.
 
 Source, examples and roadmap: https://github.com/jikempff/Mite
+
+## Version notes — 1.8.0
+- Gridshell Analysis: the geometrically nonlinear path of the imperfect net. Switch `Nonlinear` on and the load is raised step by step on a net that starts slightly bent in its first buckling mode, until it folds or carries `MaxFactor`. New outputs: the load factor at which it folds (empty when it does not), the path and the deformed shape. Large nets take a minute or so.
+- Net Kinetics: the force the drivers need along the motion (`Force`, in N per cable or moved point, N·m per scissor), a remark where a cable would hang slack, and the folds where the net holds itself (`Balance`).
+- Net Kinetics and Kinetic State: with Flatten and Deploy both on, pressing and deploying are now one motion on one fold slider, the press from −1 to 0 and the deployment from 0 to 1; Kinetic State's new `Stage` output names the operation.
+- Web Propagation: all-geodesic (GGG) webs, three families of flat strips grown from a drawn strip (`Kind` = 1; Wang, Almaskin & Pottmann 2025).
+- An empty net says why: Asymptotic, Geodesic and Conjugate Net and Curvature Streamlines report what stopped the curves and the Spacing or MaxSteps that brings them back.
+- Web app (kempffsele.me/mite): share a design by its link, five examples to start from, undo and redo, and a phone layout.
+- 41 components; every new input and output is appended, so saved definitions keep their wires.
 
 ## Version notes — 1.7.0
 - Gridshell Analysis: lateral–torsional buckling — the bending moments of the solve enter the geometric stiffness, so upright laths (tall, thin strips) buckle sideways at the load they really do, not only by Euler; a new `Lateral` input switches back to Euler buckling for comparison.
