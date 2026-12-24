@@ -273,6 +273,21 @@ var sw = Stopwatch.StartNew();
     int lnu = chebLock.Points.GetLength(0), lnv = chebLock.Points.GetLength(1);
     for (int i = 0; i < lnu; i++) { var l = new List<double[]>(); for (int j = 0; j < lnv; j++) { if (chebLock.Valid[i, j]) l.Add(P(chebLock.Points[i, j])); else { if (l.Count > 1) lu.Add(l.ToArray()); l.Clear(); } } if (l.Count > 1) lu.Add(l.ToArray()); }
     for (int j = 0; j < lnv; j++) { var l = new List<double[]>(); for (int i = 0; i < lnu; i++) { if (chebLock.Valid[i, j]) l.Add(P(chebLock.Points[i, j])); else { if (l.Count > 1) lv.Add(l.ToArray()); l.Clear(); } } if (l.Count > 1) lv.Add(l.ToArray()); }
+    // without MinAngle the net stops on its own fold line: with geodesic axes the angle on the unit sphere
+    // depends on x = uv alone and first reaches 0 at ζ₀ = 1.861591679 (Ghys 2011); a cell reads its centre
+    var fu = new List<double[][]>(); var fv = new List<double[][]>();
+    const double GhysZero = 1.861591679; double foldOff = 0;
+    for (int i = 0; i < lnu; i++) { var l = new List<double[]>(); for (int j = 0; j < lnv; j++) { if (chebFree.Valid[i, j]) l.Add(P(chebFree.Points[i, j])); else { if (l.Count > 1) fu.Add(l.ToArray()); l.Clear(); } } if (l.Count > 1) fu.Add(l.ToArray()); }
+    for (int j = 0; j < lnv; j++) { var l = new List<double[]>(); for (int i = 0; i < lnu; i++) { if (chebFree.Valid[i, j]) l.Add(P(chebFree.Points[i, j])); else { if (l.Count > 1) fv.Add(l.ToArray()); l.Clear(); } } if (l.Count > 1) fv.Add(l.ToArray()); }
+    for (int i = 0; i < lnu; i++) for (int j = 0; j < lnv; j++)
+    {
+        if (i == 12 || j == 12) continue;
+        double x = (Math.Abs(i - 12) - 0.5) * (Math.Abs(j - 12) - 0.5) * 0.04;
+        var stop = chebFree.Census!.Stops[i, j];
+        if (stop == ChebyshevStop.Folded) foldOff = Math.Max(foldOff, (GhysZero - x) / GhysZero);
+        if (stop == ChebyshevStop.Placed) foldOff = Math.Max(foldOff, (x - GhysZero) / GhysZero);
+    }
+    scenes["chebFold"] = new { wire = SphereWire(8), u = fu.ToArray(), v = fv.ToArray() };
     scenes["chebLock"] = new { wire = SphereWire(8), u = lu.ToArray(), v = lv.ToArray() };
     // the angle map: node angles ω by central differences, Hazzidakis' integral per cell
     // ∬K dA = ω(i+1,j) + ω(i,j+1) − ω(i,j) − ω(i+1,j+1) against the spherical area of the cell (K = 1)
@@ -300,7 +315,7 @@ var sw = Stopwatch.StartNew();
     var cylK = ChebyshevNet.CellCurvature(cylNet).Cast<double>().Where(x => !double.IsNaN(x)).ToList();
     numbers["cheb"] = new { nodes = u.Sum(l => l.Length), valid = u.Sum(l => l.Length), total = nu * nv, maxEdgeErr = edgeErr.Max() * 100, meanEdgeErr = edgeErr.Average() * 100, minAngle = R3(shear.Min()), maxAngle = R3(shear.Max()),
         nodeErr = chebNodeErr, facet = chebFacet, compared = chebCompared, netEdgeErr = cheb.EdgeError,
-        freeNodes = chebFree.ValidCount, freeMinShear = R3(MinShear(chebFree)), lockNodes = chebLock.ValidCount, lockMinShear = R3(MinShear(chebLock)), locked = chebLock.Locked, failed = chebLock.Failed,
+        freeNodes = chebFree.ValidCount, freeTotal = lnu * lnv, freeFolded = chebFree.Folded, foldOff = R3(100 * foldOff), fitU = chebFree.Census!.FitU, fitV = chebFree.Census.FitV, freeMinShear = R3(MinShear(chebFree)), lockNodes = chebLock.ValidCount, lockMinShear = R3(MinShear(chebLock)), locked = chebLock.Locked, failed = chebLock.Failed,
         nodeMin = R3(nodeAngles.Min()), nodeMax = R3(nodeAngles.Max()), locked45 = ChebyshevNet.CountLocked(cheb, 45), locked30 = ChebyshevNet.CountLocked(cheb, 30), hazzidakis = R3(sumH), sphericalArea = R3(sumA), cells = cellErr.Count, cellMedianErr = R3(100 * cellErr[cellErr.Count / 2]), cellWorstErr = R3(100 * cellErr[cellErr.Count - 1]), flatAngleErr = flatW.Max(x => Math.Abs(x - 60)), flatIntegral = flatK.Max(Math.Abs), flatNodes = flatW.Count, cylAngleErr = cylW.Max(x => Math.Abs(x - 90)), cylIntegral = cylK.Max(Math.Abs), cylCells = cylK.Count };
 }
 

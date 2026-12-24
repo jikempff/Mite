@@ -69,6 +69,11 @@ namespace Mite.Core.Gridshells;
 /// - Shear-angle bound (Garg et al. 2014 §6.1, min ⟨U,V⟩ ≥ cos ζ, ζ = 30° in
 ///   their examples): <see cref="Options.MinAngle"/> stops the net where a
 ///   cell would shear below it, before the laths touch.
+/// - Fold line (2026-12-24; Ghys 2011; Bakelman 1965 in Masson &amp; Monasse
+///   2016): past ω = 0 or π the parametrisation folds back over the surface it
+///   has covered. The compass circles still meet there, so a cell that turns
+///   over against the seed's orientation is not placed, whatever MinAngle is;
+///   <see cref="Result.Census"/> says why every missing node is missing.
 /// </summary>
 public static class ChebyshevNet
 {
@@ -89,7 +94,8 @@ public static class ChebyshevNet
         /// Smallest shear angle (radians) a cell may have. A node whose cell
         /// would shear below it, or above π − it, is not placed, so the net
         /// stops where the laths would lock (Garg et al. 2014 use 30°).
-        /// 0 (default) places every node the compass can reach.
+        /// 0 (default) places every node up to the line where the net would
+        /// fold over itself (the angle reaches 0 or π), which is never crossed.
         /// </summary>
         public double MinAngle { get; set; } = 0.0;
     }
@@ -119,15 +125,26 @@ public static class ChebyshevNet
         /// <summary>Nodes the compass reached but <see cref="Options.MinAngle"/> refused (the net locked there).</summary>
         public readonly int Locked;
 
-        /// <summary>Compass steps whose two spheres do not meet the mesh (left the surface, or the cell collapsed).</summary>
+        /// <summary>Compass steps whose two spheres do not meet the mesh (left the surface, or an edge too long for it).</summary>
         public readonly int Failed;
+
+        /// <summary>What became of every node; null for a result built without <see cref="Compute"/>.</summary>
+        public readonly ChebyshevCensus? Census;
+
+        /// <summary>Nodes not placed because their cell would turn over (the angle has passed 0 or π).</summary>
+        public int Folded => Census?.Count(ChebyshevStop.Folded) ?? 0;
 
         public Result(Vec3d[,] points, bool[,] valid, int originU, int originV)
             : this(points, valid, originU, originV, new double[points.GetLength(0), points.GetLength(1)], 0, 0, 0) { }
 
         public Result(Vec3d[,] points, bool[,] valid, int originU, int originV,
             double[,] shearAngles, double edgeError, int locked, int failed)
+            : this(points, valid, originU, originV, shearAngles, edgeError, locked, failed, null) { }
+
+        public Result(Vec3d[,] points, bool[,] valid, int originU, int originV,
+            double[,] shearAngles, double edgeError, int locked, int failed, ChebyshevCensus? census)
         {
+            Census = census;
             Points = points;
             Valid = valid;
             OriginU = originU;
@@ -178,11 +195,41 @@ public static class ChebyshevNet
         valid[ou, ov] = true;
         hints[ou, ov] = seedHit.NearestVertex;
 
+        // The oriented normal each node inherits from its parent: a cell is
+        // compared with the seed's side of the surface, so inconsistent face
+        // winding does not read as a fold
+        var normals = new Vec3d[nu, nv];
+        normals[ou, ov] = n0;
+        Vec3d Oriented(int i, int j, Vec3d parent)
+        {
+            Vec3d n = proj.ClosestPoint(pts[i, j], hints[i, j]).SmoothNormal;
+            if (n.LengthSquared < 1e-20) return parent;
+            return Vec3d.Dot(n, parent) < 0 ? -n : n;
+        }
+        double seedAngle = AngleBetween(d1, d2);
+        double seedSide = Vec3d.Dot(Vec3d.Cross(d1, d2), n0) < 0 ? -1 : 1;
+        var census = new ChebyshevCensus(nu, nv, ou, ov, seedAngle);
+
         // Axis curves: geodesics sampled at exact chord length
-        FillAxis(proj, pts, valid, hints, seedHit.Point, seedHit.NearestVertex, d1, L, cu, ou, ov, 1, 0);
-        FillAxis(proj, pts, valid, hints, seedHit.Point, seedHit.NearestVertex, -d1, L, cu, ou, ov, -1, 0);
-        FillAxis(proj, pts, valid, hints, seedHit.Point, seedHit.NearestVertex, d2, L, cv, ou, ov, 0, 1);
-        FillAxis(proj, pts, valid, hints, seedHit.Point, seedHit.NearestVertex, -d2, L, cv, ou, ov, 0, -1);
+        void Axis(int k, Vec3d dir, int count, int du, int dv)
+        {
+            int placed = FillAxis(proj, pts, valid, hints, seedHit.Point, seedHit.NearestVertex, dir, L, count, ou, ov, du, dv,
+                out double run, out TraceEnd end);
+            census.AxisNodes[k] = placed;
+            census.AxisRun[k] = run;
+            for (int m = 1; m <= count; m++)
+            {
+                int i = ou + du * m, j = ov + dv * m;
+                if (m <= placed) normals[i, j] = Oriented(i, j, normals[i - du, j - dv]);
+                else census.Stops[i, j] = m > placed + 1 ? ChebyshevStop.Behind
+                    : end == TraceEnd.Closed ? ChebyshevStop.AxisClosed
+                    : end == TraceEnd.MeshBorder || end == TraceEnd.Stalled ? ChebyshevStop.Border : ChebyshevStop.NoPoint;
+            }
+        }
+        Axis(0, d1, cu, 1, 0);
+        Axis(1, -d1, cu, -1, 0);
+        Axis(2, d2, cv, 0, 1);
+        Axis(3, -d2, cv, 0, -1);
 
         double minAngle = Math.Max(0.0, Math.Min(Math.PI / 2, options.MinAngle));
         int locked = 0, failed = 0;
@@ -201,16 +248,38 @@ public static class ChebyshevNet
                         int i = ou + su * a, j = ov + sv * b;
                         int ip = i - su, jp = j - sv;
 
-                        if (!valid[ip, j] || !valid[i, jp] || !valid[ip, jp]) continue;
-
-                        if (!CompassPoint(proj, pts[ip, j], pts[i, jp], pts[ip, jp], L, hints[ip, j], out var x, out int hint))
+                        if (!valid[ip, j] || !valid[i, jp] || !valid[ip, jp])
                         {
-                            failed++;
+                            census.Stops[i, j] = ChebyshevStop.Behind;
+                            continue;
+                        }
+
+                        if (!CompassPoint(proj, pts[ip, j], pts[i, jp], pts[ip, jp], L, hints[ip, j], out var x, out int hint, out var stop))
+                        {
+                            Vec3d eu = pts[i, jp] - pts[ip, jp], ev = pts[ip, j] - pts[ip, jp];
+                            // opened flat: the parents are nearly 2 L apart, so no point is L from both
+                            bool flat = stop == ChebyshevStop.NoPoint && AngleBetween(eu, ev) > FlatAngle;
+                            if (stop == ChebyshevStop.Folded || flat) census.Fold(i, j, Vec3d.Dot(eu, ev) > 0);
+                            else { census.Stops[i, j] = stop; failed++; }
+                            continue;
+                        }
+
+                        // the cell's orientation, seen from the seed's side: its edges
+                        // du (along su·U) and dv (along sv·V) must turn the way the
+                        // quadrant does at the seed, or the cell lies folded back
+                        Vec3d nx = proj.ClosestPoint(x, hint).SmoothNormal;
+                        if (nx.LengthSquared < 1e-20) nx = normals[ip, jp];
+                        else if (Vec3d.Dot(nx, normals[ip, jp]) < 0) nx = -nx;
+                        Vec3d du = x - pts[ip, j], dv = x - pts[i, jp];
+                        if (seedSide * su * sv * Vec3d.Dot(Vec3d.Cross(du, dv), nx) <= 0)
+                        {
+                            census.Fold(i, j, Vec3d.Dot(du, dv) > 0);
                             continue;
                         }
 
                         if (minAngle > 0 && !CrossingsOk(pts, valid, x, i, j, su, sv, minAngle))
                         {
+                            census.Stops[i, j] = ChebyshevStop.Refused;
                             locked++;
                             continue;
                         }
@@ -218,6 +287,7 @@ public static class ChebyshevNet
                         pts[i, j] = x;
                         valid[i, j] = true;
                         hints[i, j] = hint;
+                        normals[i, j] = nx;
                     }
                 }
             }
@@ -236,7 +306,8 @@ public static class ChebyshevNet
                     edgeError = Math.Max(edgeError, Math.Abs((pts[i, j + 1] - pts[i, j]).Length / L - 1));
             }
 
-        return new Result(pts, valid, ou, ov, shear, edgeError, locked, failed);
+        census.Finish();
+        return new Result(pts, valid, ou, ov, shear, edgeError, locked, failed, census);
     }
 
     /// <summary>
@@ -249,13 +320,19 @@ public static class ChebyshevNet
     /// surface, Newton does not converge, or the root is on d's side).
     /// </summary>
     internal static bool CompassPoint(MeshProjection proj, Vec3d a, Vec3d b, Vec3d d, double L, int hint,
-        out Vec3d x, out int hintOut)
+        out Vec3d x, out int hintOut) => CompassPoint(proj, a, b, d, L, hint, out x, out hintOut, out _);
+
+    /// <param name="stop">Why there is no point: Folded (the two parents or their edges coincide: sin ω ≈ 0), Border, or NoPoint.</param>
+    internal static bool CompassPoint(MeshProjection proj, Vec3d a, Vec3d b, Vec3d d, double L, int hint,
+        out Vec3d x, out int hintOut, out ChebyshevStop stop)
     {
+        stop = ChebyshevStop.Placed;
         Vec3d guess = a + b - d;
         var hit = proj.ClosestPoint(guess, hint);
         x = hit.Point;
         hintOut = hit.NearestVertex;
-        if ((x - guess).Length > L) return false;
+        ChebyshevStop Miss(in MeshProjection.Hit h) => proj.IsOnBoundary(h) ? ChebyshevStop.Border : ChebyshevStop.NoPoint;
+        if ((x - guess).Length > L) { stop = Miss(hit); return false; }
 
         double L2 = L * L, tol = 1e-14 * L2, loose = 1e-9 * L2;
         bool converged = false;
@@ -269,7 +346,7 @@ public static class ChebyshevNet
             if (f < tol) { converged = true; break; }
 
             Vec3d n = hit.Normal.LengthSquared > 0.5 ? hit.Normal : hit.SmoothNormal;
-            if (n.LengthSquared < 1e-20) return false;
+            if (n.LengthSquared < 1e-20) { stop = ChebyshevStop.NoPoint; return false; }
             n = n.Normalized();
             Vec3d e1 = Vec3d.Cross(n, Math.Abs(n.X) < 0.8 ? new Vec3d(1, 0, 0) : new Vec3d(0, 1, 0)).Normalized();
             Vec3d e2 = Vec3d.Cross(n, e1);
@@ -277,7 +354,11 @@ public static class ChebyshevNet
             double j11 = 2 * Vec3d.Dot(ra, e1), j12 = 2 * Vec3d.Dot(ra, e2);
             double j21 = 2 * Vec3d.Dot(rb, e1), j22 = 2 * Vec3d.Dot(rb, e2);
             double det = j11 * j22 - j12 * j21;
-            if (Math.Abs(det) < 1e-9 * L2 * L2) return false;        // sin ω ≈ 0: the cell is locked
+            if (Math.Abs(det) < 1e-9 * L2 * L2)                      // sin ω ≈ 0: the cell is locked
+            {
+                stop = proj.IsOnBoundary(hit) ? ChebyshevStop.Border : ChebyshevStop.Folded;
+                return false;
+            }
 
             double s1 = (-fa * j22 + fb * j12) / det;
             double s2 = (-j11 * fb + j21 * fa) / det;
@@ -294,14 +375,16 @@ public static class ChebyshevNet
         {
             // Newton chatters across a facet edge: take the best iterate if it
             // is within a tolerance that is still invisible in the geometry
-            if (bestF >= loose) return false;
+            if (bestF >= loose) { stop = Miss(hit); return false; }
             x = best; hintOut = bestHint;
         }
 
         // The two spheres meet in a circle symmetric about the plane through
         // a, b and the normal; the compass takes the root away from d
         Vec3d m = 0.5 * (a + b);
-        return Vec3d.Dot(x - m, m - d) > 0;
+        if (Vec3d.Dot(x - m, m - d) > 0) return true;
+        stop = Miss(hit);
+        return false;
     }
 
     /// <summary>
@@ -336,6 +419,14 @@ public static class ChebyshevNet
     /// <summary>Angle between the two lath directions at node (i, j) in radians, NaN without a neighbour in each family.</summary>
     public static double ShearAngle(in Result net, int i, int j) =>
         net.Valid[i, j] ? ShearAngleAt(net.Points, net.Valid, i, j) : double.NaN;
+
+    /// <summary>
+    /// A cell whose compass step finds no point away from the border has opened
+    /// flat when its angle at the seed side exceeds this (150°): the circle of
+    /// points L from both parents then has a radius below L cos 75° = 0.26 L,
+    /// which the surface's own sagitta over the cell can miss.
+    /// </summary>
+    private const double FlatAngle = 150.0 * Math.PI / 180.0;
 
     private static double ShearAngleAt(Vec3d[,] pts, bool[,] valid, int i, int j)
     {
@@ -473,14 +564,16 @@ public static class ChebyshevNet
         return Math.Atan2(Vec3d.Cross(a, b).Length, Vec3d.Dot(a, b));
     }
 
-    private static void FillAxis(
+    private static int FillAxis(
         MeshProjection proj, Vec3d[,] pts, bool[,] valid, int[,] hints,
         Vec3d start, int startHint, Vec3d dir, double L, int count,
-        int ou, int ov, int du, int dv)
+        int ou, int ov, int du, int dv, out double run, out TraceEnd end)
     {
         double step = L / 8.0;
         int maxSteps = 16 * count + 16;
-        var line = GeodesicCurves.TraceOneFrom(proj, start, startHint, dir, step, maxSteps, null);
+        var line = GeodesicCurves.TraceOneFrom(proj, start, startHint, dir, step, maxSteps, null, out _, out _, out end);
+        run = 0;
+        for (int i = 1; i < line.Count; i++) run += (line[i] - line[i - 1]).Length;
 
         // Nodes a chord L apart along the geodesic: on the segment whose end
         // first reaches distance L from the previous node, the parameter t
@@ -527,5 +620,6 @@ public static class ChebyshevNet
             tLo = t;
             i--;                                                     // the next node may lie on the same segment
         }
+        return placed;
     }
 }
