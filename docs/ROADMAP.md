@@ -806,6 +806,29 @@ truth is exact. Add each to `tests/Mite.Tests/TestMeshes.cs` and to the bench.
       (k) a FieldVanished ending could name the nearest umbilic (Umbilics
       component) instead of "an umbilic or a flat zone"; (l) the Grasshopper
       Message line could carry the kept / dropped counts of the last solve.
+      Done 2026-12-24 (B): the Chebyshev Net part of (j) —
+      `Gridshells/ChebyshevCensus.cs` (`ChebyshevStop` per node: Placed,
+      Border, Folded, Refused, NoPoint, AxisClosed, Behind; the first fold,
+      folded quadrants, axis nodes and lengths, the largest patch that fits in
+      the proportions asked for) and `InputAdvice.Chebyshev` (folds, shear
+      below 20°, no growth, an empty side). Finding, and a behaviour change:
+      with MinAngle 0 the net went on through the fold. The two compass
+      circles still meet past ω = 0, the shear angle was reported unsigned and
+      `Failed` stayed 0, so on a unit sphere (L 0.1, 24 × 24) 712 of the 2401
+      nodes lay past the fold line. Now a cell that turns over against the
+      seed's side is not placed (orientation, with each node's normal carried
+      from its parent, so reversed faces give the same net); a cell that opens
+      flat (K < 0) shows as parents 2 L apart. Literature: Ghys 2011 (with
+      geodesic axes the sphere's net has ω(uv) with x ω'' + ω' + sin ω = 0,
+      first zero 1.861591679, folds and cusps beyond), Bakelman 1965 as quoted
+      by Masson & Monasse 2016 (a sector of angle α holds ∫K⁺ < α and
+      ∫K⁻ < π − α). Measured: no node on the wrong side of the line at L 0.2
+      and 0.1, at most 0.37 % of ζ₀ at L 0.05 (as short as the mesh edge); on
+      the catenoid ω = 90° + the curvature enclosed within 0.30° (520 nodes,
+      `ChebyshevFoldTests`). Still open in (j): Asymptotic Web and AAG Web;
+      (m) the web app shows the shorter net after its next build but not the
+      reason; (n) a net past its fold line needs a second seed (Masson 2017:
+      singular nodes): a two-patch dome is the design answer to the warning.
 - [~] Interactive seed picking (Rhino point pick button on the component)
       and a Bake that writes families to layers with their colours. Bake done
       2026-11-07 (session 3): `MiteNetGoo.BakeAll` puts the laths on

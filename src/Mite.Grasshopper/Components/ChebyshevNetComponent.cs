@@ -19,7 +19,7 @@ public class ChebyshevNetComponent : MiteComponent
             "laths with rotating joints, bent into shape. Axis curves are geodesics from the seed; " +
             "interior nodes are placed by the compass method (the surface point one edge length from both " +
             "parents, solved to round-off). Hazzidakis: the shear angle falls with the curvature enclosed, " +
-            "so on domes the net locks away from the seed; MinAngle stops it before the laths touch.",
+            "so on domes the net locks away from the seed: it stops where it would fold over itself, and MinAngle stops it earlier.",
             "Gridshells", "ChebyshevNet") { }
 
     public override Guid ComponentGuid => new("B1C2D3E4-F5A6-7890-1234-567890ABCDEB");
@@ -36,7 +36,7 @@ public class ChebyshevNetComponent : MiteComponent
         pManager.AddPointParameter("SeedPoint", "P", "Net origin as a point (overrides Seed; nearest vertex is used)", GH_ParamAccess.item);
         pManager[7].Optional = true;
         pManager.AddAngleParameter("MinAngle", "Am",
-            "Smallest crossing angle allowed between the two families (0 = unlimited). A node whose cell would " +
+            "Smallest crossing angle allowed between the two families (0 = up to the line where the net would fold over itself). A node whose cell would " +
             "shear below it, or above 180° minus it, is not placed, so the net stops where the laths would lock. " +
             "Garg et al. 2014 use 30° for wire meshes; try 20–30° for timber laths.",
             GH_ParamAccess.item, 0.0);
@@ -51,7 +51,7 @@ public class ChebyshevNetComponent : MiteComponent
         pManager.AddNumberParameter("Angles", "An", "Shear angle between the families at each node (degrees); locking occurs near 0 / 180", GH_ParamAccess.tree);
         RegisterNetOutput(pManager, "Laths as polylines through the nodes (straight segments of EdgeLength)"); // 5
         pManager.AddTextParameter("Report", "R", // 6
-            "Nodes placed, largest edge-length error, shear-angle range, nodes refused by MinAngle (locked) and compass steps that left the mesh",
+            "Nodes placed and why the others are missing (fold-over, MinAngle, mesh border), largest edge-length error, shear-angle range, and the largest counts per side that fit whole",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Curvature", "Kc", "Hazzidakis integral of the Gaussian curvature over each cell, 2π − Σ corner angles (one branch per row of cells; divide by the cell area for K)", GH_ParamAccess.tree);
     }
@@ -145,19 +145,13 @@ public class ChebyshevNetComponent : MiteComponent
             }
         }
 
-        if (validCount <= 1)
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                "Net could not grow from the seed. Check EdgeLength against the mesh size.");
+        // folds, a runaway shear, a seed with no room: with the counts that fit
+        Report(Mite.Core.Diagnostics.InputAdvice.Chebyshev(net, opts));
 
         string shearText = minShear <= maxShear ? $"{minShear:F1}°–{maxShear:F1}°" : "n/a";
-        if (minAngle <= 0 && minShear <= maxShear && (minShear < 20 || maxShear > 160))
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
-                $"The net shears to {Math.Min(minShear, 180 - maxShear):F1}° away from the seed: the laths lock there " +
-                "(Hazzidakis: the shear angle falls with the Gaussian curvature the cells enclose). " +
-                "Set MinAngle (20–30°) to stop the net before that, or move the seed / shrink the counts.");
         string report =
-            $"Nodes {validCount} of {nu * nv}; edge-length error {net.EdgeError:E1} of L; shear {shearText}; " +
-            $"locked by MinAngle {net.Locked}; left the mesh {net.Failed}.";
+            $"{net.Census?.Summary()}; edge-length error {net.EdgeError:E1} of L; shear {shearText}. " +
+            $"Largest full patch: {net.Census?.FitU} × {net.Census?.FitV} nodes per side.";
 
         DA.SetDataTree(0, pointTree);
         DA.SetDataList(1, ExtractCurves(net, alongU: true));

@@ -214,10 +214,9 @@ public class ChebyshevLockingTests
     {
         // A big patch on the unit sphere: Hazzidakis (∫∫K dA = 2π − Σα) makes
         // the shear angle fall away from the axes until the cells collapse.
-        // The compass circles still meet past the fold, so the net does not
-        // stop by itself (that is what MinAngle is for); up to the fold the
-        // mesh net must follow the closed form, and the cell defects must
-        // integrate K = 1.
+        // The compass circles still meet past the fold, so the closed form goes
+        // on; the net stops there (ChebyshevFoldTests). Up to the fold it must
+        // follow the closed form, and the cell defects must integrate K = 1.
         double L = 0.2; int count = 12;
         var sphere = TestMeshes.CreateUnitSphere(48);
         int seed = 1 + 23 * 96;
@@ -255,7 +254,7 @@ public class ChebyshevLockingTests
         for (int i = 0; i < nu; i++)
             for (int j = 0; j < nv; j++)
             {
-                Assert.Equal(exactValid[i, j], net.Valid[i, j]);
+                Assert.True(exactValid[i, j]);
                 if (!net.Valid[i, j]) continue;
                 double w = net.ShearAngles[i, j];
                 if (double.IsNaN(w)) continue;

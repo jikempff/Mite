@@ -308,7 +308,20 @@ internal static class Tests
                 string report = Texts(c, 6).FirstOrDefault() ?? "";
                 return Expect(angles.Count > 50 && angles.All(a => a >= 30 - 1e-6 && a <= 150 + 1e-6),
                         $"all {angles.Count} angles within [30°, 150°], min {(angles.Count > 0 ? angles.Min() : 0):F1}")
-                    && Expect(!report.Contains("locked by MinAngle 0;"), $"locked nodes reported: {report}");
+                    && Expect(report.Contains("refused by MinAngle"), $"refused nodes reported: {report}");
+            });
+
+        // The same patch without MinAngle stops where it would fold over itself
+        // (2026-12-24) and the warning names the counts that fit
+        TestComponent("Chebyshev Net (fold line)",
+            new Mite.Grasshopper.Components.ChebyshevNetComponent(),
+            c => SetInputs(c, (0, sphere.DuplicateMesh()), (1, 0), (3, 0.2), (4, 12), (5, 12)),
+            c =>
+            {
+                string report = Texts(c, 6).FirstOrDefault() ?? "";
+                var warnings = c.RuntimeMessages(global::Grasshopper.Kernel.GH_RuntimeMessageLevel.Warning);
+                return Expect(report.Contains("where the net would fold over"), $"folds reported: {report}")
+                    && Expect(warnings.Any(w => w.Contains("fold over itself") && w.Contains("CountU")), "warning names counts that fit: " + string.Join(" | ", warnings));
             });
 
         TestComponent("Lath Analysis",

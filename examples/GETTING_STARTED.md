@@ -238,9 +238,11 @@ size / 12). Outputs both lath families and a quad net mesh whose edges all have
 length `L` — the flat-lattice kinematics of an elastic gridshell. Every edge is
 `L` to round-off (the compass step is solved exactly). On a dome the cells
 shear more with every ring away from the seed (Hazzidakis: the curvature a
-cell encloses is 2π minus its four angles) until the laths lock; set `Am`
-(MinAngle, 20–30°) to stop the net before any crossing falls below that, and
-read `R` (Report) for the node count, the shear range and the nodes refused.
+cell encloses is 2π minus its four angles) until the laths lock. The net stops
+where it would fold over itself and a warning names the `U` and `V` that fit;
+set `Am` (MinAngle, 20–30°) to stop it earlier, before any crossing falls below
+that. `R` (Report) says why every missing node is missing: folded, refused by
+`Am`, or past the mesh border.
 length `L` — the flat-lattice kinematics of an elastic gridshell. `An` is the
 angle between the two laths at every node (90° = square cell): colour the
 nodes by `|An − 90|` and watch for nodes outside 45° … 135°, where wire mesh
