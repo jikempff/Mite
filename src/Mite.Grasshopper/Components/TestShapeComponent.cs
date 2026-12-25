@@ -19,7 +19,7 @@ public class TestShapeComponent : MiteComponent
     public TestShapeComponent()
         : base("Test Shape", "Shape",
             "Builds one of Mite's analytic test surfaces (sphere, torus, ellipsoid, hyperboloid, catenoid, Enneper, " +
-            "monkey saddle, cone, vault, annulus, wave, Schwarz D, gyroid …) as a mesh together with the exact " +
+            "monkey saddle, cone, vault, annulus, wave, Schwarz D, gyroid, Schoen's Batwing …) as a mesh together with the exact " +
             "Gaussian, mean and principal curvatures, principal and asymptotic directions at every vertex, from " +
             "the closed-form parametrisation — the ground truth to wire next to Principal / Gaussian / Mean Curvature " +
             "and Umbilics. The mesh is the one the bench page and the test suite measure.",
@@ -31,10 +31,11 @@ public class TestShapeComponent : MiteComponent
     {
         pManager.AddTextParameter("Name", "N",
             "Shape: saddle, sphere, torus, hyperboloid, monkey, ellipsoid, catenoid, enneper, vault, cone, dome, annulus, wave, " +
-            "enneper3, ruled, schwarzd, gyroid. Parameters P1–P3 (0 = default): saddle size, a, b (z = a x² − b y²); " +
+            "enneper3, ruled, schwarzd, gyroid, crpc, batwing. Parameters P1–P3 (0 = default): saddle size, a, b (z = a x² − b y²); " +
             "sphere r; dome r, half-angle°; ellipsoid a, b, c; torus R, r; hyperboloid a, c, height; catenoid c, height; " +
             "enneper radius; vault R, width, length; cone r, height, top r; annulus r in, r out, k; wave size, amplitude, frequency; " +
-            "monkey size, k; enneper3 folds, radius; ruled size, twist, skew; schwarzd / gyroid extent (× π), cells, relaxation iterations (< 0: none)",
+            "monkey size, k; enneper3 folds, radius; ruled size, twist, skew; schwarzd / gyroid extent (× π), cells, relaxation iterations (< 0: none); " +
+            "batwing cube edge (default 2), piece (1 cube, 2 four-fold star, 3 single wing, 4 node with twelve openings)",
             GH_ParamAccess.item, "torus");
         pManager.AddNumberParameter("P1", "P1", "First shape parameter (0 = default)", GH_ParamAccess.item, 0.0);
         pManager.AddNumberParameter("P2", "P2", "Second shape parameter (0 = default)", GH_ParamAccess.item, 0.0);
@@ -71,6 +72,12 @@ public class TestShapeComponent : MiteComponent
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, $"Resolution {resolution} raised to 4, the smallest grid.");
             resolution = 4;
+        }
+
+        if (name == "batwing")
+        {
+            SolveBatwing(DA, p1, p2, resolution);
+            return;
         }
 
         var surface = AnalyticShapes.Surface(name, p1, p2, p3);
@@ -136,5 +143,24 @@ public class TestShapeComponent : MiteComponent
                         $"largest |k| {kAbs.Max():G4}; {how}.";
         DA.SetData(10, report);
         Message = name;
+    }
+
+    /// <summary>The Batwing has no closed form: the mesh is solved and H = 0 is the only exact value there is.</summary>
+    private void SolveBatwing(IGH_DataAccess DA, double cube, double piece, int resolution)
+    {
+        int kind = piece > 0 ? (int)Math.Round(piece) : 1;
+        if (kind < 1 || kind > 4)
+        {
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Error, $"The Batwing has no piece {kind}. Set P2 to 1 (cube), 2 (four-fold star), 3 (single wing) or 4 (node with twelve openings).");
+            return;
+        }
+        var mesh = AnalyticShapes.Build("batwing", cube, kind, 0, resolution);
+        DA.SetData(0, MeshConvert.ToRhinoMesh(mesh));
+        DA.SetDataList(2, Enumerable.Repeat(0.0, mesh.VertexCount));
+        AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "The Batwing has no closed form: only H = 0 is exact, K, K1, K2 and the directions stay empty. Read them from the mesh with Gaussian and Principal Curvature.");
+        string what = kind switch { 1 => "the surface in 1/8 of the cubic cell (12 patches)", 2 => "four-fold star (8 patches)", 3 => "single wing (2 patches)", _ => "node with twelve openings (48 patches)" };
+        DA.SetData(10, $"batwing: {what}, {mesh.VertexCount} vertices, {mesh.FaceCount} triangles. Schoen's Batwing, genus 25 per cubic cell, solved through its adjoint patch and Newton steps on the mesh's area; " +
+                       "its straight lines and mirror planes are exact, H = 0 along the normal to round-off.");
+        Message = "batwing " + ((BatwingSurface.Piece)kind).ToString().ToLowerInvariant();
     }
 }

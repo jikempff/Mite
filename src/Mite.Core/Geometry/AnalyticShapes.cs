@@ -17,7 +17,9 @@ namespace Mite.Core.Geometry;
 /// ruled by its iso-lines, which are its asymptotic curves) and patches of
 /// the Schwarz D and gyroid triply periodic minimal surfaces, cut from their
 /// nodal approximations by marching tetrahedra and relaxed with Minimal
-/// Surface so H ≈ 0 (Schling's asymptotic pavilion sits on a Schwarz D).
+/// Surface so H ≈ 0 (Schling's asymptotic pavilion sits on a Schwarz D), and
+/// Schoen's Batwing, solved through its adjoint (<see cref="BatwingSurface"/>;
+/// the one shape without an <see cref="AnalyticSurface"/>).
 ///
 /// Every shape is also available as an <see cref="AnalyticSurface"/> through
 /// <see cref="Surface"/>: the same parametrisation with its closed-form first
@@ -45,7 +47,7 @@ public static class AnalyticShapes
     {
         "saddle", "sphere", "torus", "hyperboloid", "monkey", "ellipsoid", "catenoid",
         "enneper", "vault", "cone", "dome", "annulus", "wave",
-        "enneper3", "ruled", "schwarzd", "gyroid", "crpc"
+        "enneper3", "ruled", "schwarzd", "gyroid", "crpc", "batwing"
     };
 
     /// <summary>
@@ -69,6 +71,13 @@ public static class AnalyticShapes
                 var fixedFlags = nodal.BuildBoundaryVertexFlags();
                 var relaxed = FormFinding.MinimalSurface.Compute(nodal, fixedFlags, new FormFinding.MinimalSurface.Options { MaxIterations = iterations });
                 return new MeshData(relaxed.Vertices, nodal.Faces);
+            }
+            case "batwing":
+            {
+                // p1 = edge of the cube (half the lattice constant), p2 = piece; a patch has a
+                // quarter of the resolution along each side
+                var piece = (BatwingSurface.Piece)(int)Math.Round(P(p2, 1));
+                return BatwingSurface.Build(piece, P(p1, 2.0), Math.Max(2, (int)Math.Round(n / 4.0)));
             }
             default:
                 return Surface(name, p1, p2, p3).Mesh(n);
@@ -267,6 +276,8 @@ public static class AnalyticShapes
                 return new AnalyticSurface("schwarzd", ImplicitSurface.SchwarzD, SchwarzDGradient, SchwarzDHessian);
             case "gyroid":
                 return new AnalyticSurface("gyroid", ImplicitSurface.Gyroid, GyroidGradient, GyroidHessian);
+            case "batwing":
+                throw new NotSupportedException("The Batwing has no closed form: AnalyticShapes.Build solves its mesh (BatwingSurface), H = 0 is its only exact curvature value.");
             default:
                 throw new ArgumentException($"Unknown shape '{name}'. Known: {string.Join(", ", Names)}", nameof(name));
         }

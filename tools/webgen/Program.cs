@@ -1021,7 +1021,14 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         ("enneper3", "Enneper, 3-fold", TestMeshes.CreateEnneper(3, 0.9, 24, 72), 0.12, 3),
         ("bilinear", "ruled surface (bilinear patch)", TestMeshes.CreateBilinearPatch(p00, p10, p01, p11, 40, 40), 0.15, 4),
         ("schwarzD", "Schwarz D patch (relaxed)", TestMeshes.CreateSchwarzD(0, Math.PI, 24), 0.25, 9),
+        ("batwing", "Schoen's Batwing, 1/8 of the cell", AnalyticShapes.Build("batwing", 2, 1, 0, 64), 0.2, 6),
+        ("batwingStar", "Schoen's Batwing, four-fold star", AnalyticShapes.Build("batwing", 2, 2, 0, 64), 0.2, 4),
     };
+    {
+        // What is published or exact about the Batwing, measured on two grids
+        var p16 = BatwingSurface.Solve(16); var p32 = BatwingSurface.Solve(32);
+        numbers["batwing"] = new { area = Math.Round(6 * (p32.Area + (p32.Area - p16.Area) / 3), 4), descending = p32.DescendingDirections, residual = p32.Residual, a = BatwingSurface.AdjointParameter, e = R3(p32.E.X / 4), f = R3(p32.F.X / 4) };
+    }
     var rows = new List<object>();
     foreach (var (key, label, mesh, spacing, wireEvery) in catalogue)
     {

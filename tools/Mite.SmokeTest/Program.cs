@@ -530,6 +530,16 @@ internal static class Tests
                 return Expect(ok, $"K at the throat {K[throat]:F9}, {A1.Count} unit asymptotic directions");
             });
 
+        TestComponent("Test Shape (Batwing star: a disk, H = 0, no invented curvature)",
+            new Mite.Grasshopper.Components.TestShapeComponent(),
+            c => SetInputs(c, (0, "batwing"), (2, 2.0), (4, 32)),
+            c =>
+            {
+                var m = MeshOut(c, 0)!; var H = Numbers(c, 2); var K = Numbers(c, 1);
+                bool ok = m.Faces.Count == 1024 && H.Count == m.Vertices.Count && H.All(h => h == 0) && K.Count == 0;
+                return Expect(ok, $"{m.Vertices.Count} vertices, {m.Faces.Count} faces, {H.Count} H values, {K.Count} K values");
+            });
+
         TestComponent("Gridshell Analysis",
             new Mite.Grasshopper.Components.GridshellAnalysisComponent(),
             c =>

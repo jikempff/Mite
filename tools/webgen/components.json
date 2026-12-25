@@ -4488,7 +4488,7 @@
   "file": "TestShapeComponent.cs",
   "name": "Test Shape",
   "nick": "Shape",
-  "desc": "Builds one of Mite's analytic test surfaces (sphere, torus, ellipsoid, hyperboloid, catenoid, Enneper, monkey saddle, cone, vault, annulus, wave, Schwarz D, gyroid …) as a mesh together with the exact Gaussian, mean and principal curvatures, principal and asymptotic directions at every vertex, from the closed-form parametrisation — the ground truth to wire next to Principal / Gaussian / Mean Curvature and Umbilics. The mesh is the one the bench page and the test suite measure.",
+  "desc": "Builds one of Mite's analytic test surfaces (sphere, torus, ellipsoid, hyperboloid, catenoid, Enneper, monkey saddle, cone, vault, annulus, wave, Schwarz D, gyroid, Schoen's Batwing …) as a mesh together with the exact Gaussian, mean and principal curvatures, principal and asymptotic directions at every vertex, from the closed-form parametrisation — the ground truth to wire next to Principal / Gaussian / Mean Curvature and Umbilics. The mesh is the one the bench page and the test suite measure.",
   "tab": "Curvature",
   "icon": "TestShape",
   "guid": "B1C2D3E4-F5A6-7890-1234-567890ABCE21",
@@ -4497,7 +4497,7 @@
     "name": "Name",
     "nick": "N",
     "type": "Text",
-    "desc": "Shape: saddle, sphere, torus, hyperboloid, monkey, ellipsoid, catenoid, enneper, vault, cone, dome, annulus, wave, enneper3, ruled, schwarzd, gyroid. Parameters P1–P3 (0 = default): saddle size, a, b (z = a x² − b y²); sphere r; dome r, half-angle°; ellipsoid a, b, c; torus R, r; hyperboloid a, c, height; catenoid c, height; enneper radius; vault R, width, length; cone r, height, top r; annulus r in, r out, k; wave size, amplitude, frequency; monkey size, k; enneper3 folds, radius; ruled size, twist, skew; schwarzd / gyroid extent (× π), cells, relaxation iterations (< 0: none)",
+    "desc": "Shape: saddle, sphere, torus, hyperboloid, monkey, ellipsoid, catenoid, enneper, vault, cone, dome, annulus, wave, enneper3, ruled, schwarzd, gyroid, crpc, batwing. Parameters P1–P3 (0 = default): saddle size, a, b (z = a x² − b y²); sphere r; dome r, half-angle°; ellipsoid a, b, c; torus R, r; hyperboloid a, c, height; catenoid c, height; enneper radius; vault R, width, length; cone r, height, top r; annulus r in, r out, k; wave size, amplitude, frequency; monkey size, k; enneper3 folds, radius; ruled size, twist, skew; schwarzd / gyroid extent (× π), cells, relaxation iterations (< 0: none); batwing cube edge (default 2), piece (1 cube, 2 four-fold star, 3 single wing, 4 node with twelve openings)",
     "access": "item",
     "default": "\"torus\""
    },
