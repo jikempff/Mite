@@ -90,6 +90,13 @@ public class MinimalSurfaceCatalogueTests
         return (a, b, ends, border, onCurve, floating, wrong, samples);
     }
 
+    /// <summary>The same net and census for the other typology tests (Batwing).</summary>
+    internal static (List<Vec3d[]> a, List<Vec3d[]> b, int ends, int border, int onCurve, int floating, int wrongFamily, int samples) NetOn(MeshData mesh, double spacing)
+    {
+        var pc = PrincipalCurvature.Compute(mesh);
+        return AsymptoticNet(mesh, pc, AsymptoticCurves.ComputeDirections(pc, mesh, 5), spacing);
+    }
+
     [Fact]
     public void Enneper2_IsMinimal_AndAsymptoticDirectionsAreDiagonalsOfTheChart()
     {
@@ -248,7 +255,7 @@ public class MinimalSurfaceCatalogueTests
             }
         }
         Assert.Contains("schwarzd", AnalyticShapes.Names);
-        Assert.Throws<ArgumentException>(() => AnalyticShapes.Build("batwing"));
+        Assert.Throws<ArgumentException>(() => AnalyticShapes.Build("nosuchshape"));
     }
 
     [Fact]

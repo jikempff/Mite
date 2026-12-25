@@ -53,6 +53,10 @@ vertex, so **Mesh Colour Map** on `K` from both, or a **Subtraction**, shows the
 estimator's error. Its `K1`, `K2`, `D1`, `D2` and `A1`, `A2` are the exact
 principal and asymptotic values; `Umbilics` on the ellipsoid finds its four
 umbilics where the component's `|K1 − K2|` is zero.
+Type `batwing` for Schoen's Batwing, a minimal surface to try asymptotic nets
+on: `P2` = 2 gives a star with a four-fold axis that stands like a canopy,
+1 an eighth of the cubic cell, 3 a single wing, 4 the whole node. Wire `M` into
+**Asymptotic Net** with `Spacing` a tenth of `P1`.
 
 For dirty meshes (booleans, imports, joined pieces) put **Mesh Cleanup**
 (Mite > Util) first: it welds, drops degenerate, duplicate and isolated

@@ -86,7 +86,7 @@ Priorities set by José (2026-09-25), in order
    2026-09-26 (kinematic solve, exact on doubly ruled grids); next: elastic
    states, speed, per-state strains, the design side.
 2. Surface catalogue from the Studio X submission (A): done for catenoid,
-   ruled patch, Enneper 2/3, Schwarz D; Schoen's Batwing and the gyroid open.
+   ruled patch, Enneper 2/3, Schwarz D, gyroid, Schoen's Batwing (2026-12-25).
 3. Plugin UX (B): profiles for every curve (done), `Mite Net` type,
    previews, mode menus, example files.
 4. Web bench (C): favicon (done), shape switch on every demo, distributions,
@@ -133,11 +133,37 @@ truth is exact. Add each to `tests/Mite.Tests/TestMeshes.cs` and to the bench.
         marching tetrahedra (`MarchingTetrahedra`, 3823 vertices), relaxed
         with Minimal Surface (30 iterations): mean |H| 0.66 → 0.016 against
         k1 0.75, K ≤ 0 everywhere, 25 + 24 curves rim to rim.
-- [ ] Schoen's Batwing (the fourth catalogue surface): no trigonometric
-      nodal approximation is in common use; build it from Weierstrass data
-      (Weber's "Batwing" parametrisation) or from its known boundary
-      polygon relaxed with Minimal Surface, then compare with the
-      submission's asymptotic layout (p. 48: needs iterated origin points).
+- [x] Schoen's Batwing (the fourth catalogue surface) — 2026-12-25,
+      `Geometry/BatwingSurface`, `AnalyticShapes.Build("batwing", cube,
+      piece)`, Test Shape `batwing`, two bench nets, `BatwingTests` (12).
+      Literature: Lord & Mackay 2003 (Current Science 85: the straight lines
+      are the diagonals of the hexagons of the truncated octahedron, −χ = 48
+      per cubic cell, area 5.022), Brakke's Surface Evolver pages and
+      batwingadj.fe (genus 25, two patches per 1/48 of the cube, adjoint
+      quadrilateral with a = 0.45208), Pinkall & Polthier 1993 (conjugate of
+      a discrete minimal surface). The plan above did not work: relaxing the
+      boundary polygon loses the surface, because it is unstable (one
+      descending direction even with every symmetry kept). Method: adjoint
+      patch, conjugate, Newton on the area. Measured: period closes at
+      a = 0.45209; H along the normal 5e-13; area 5.0117 / 5.0071 / 5.0059 on
+      16 / 32 / 64 segments, limit 5.0055; the node is a sphere with twelve
+      openings, which gives genus 25.
+      Findings: (1) flat points at E (0.2557 a, 0, 0) of order 2, F
+      0.1655 a (1, 1, 1) and C a/4 (1, 1, 1) of order 1 (a the lattice
+      constant), and one more on every straight half-line, 0.60 of the way in
+      x: 96 per cell = 4 (g − 1). Lord & Mackay's table reads 0.127 for
+      (x, x, x) and 0.165 for (x, 0, 0) in the text extraction; that does not
+      match and was not resolved. (2) A vertex with four edges on a straight
+      line of a surface has angle deficit 0 whatever the curvature is, so the
+      patch uses one diagonal direction. (3) Area does not steer vertices
+      along the surface: without averaging the spacing, |H| read 0.97 in the
+      necks (K −30) while its normal part was 0; now 0.05.
+      Open: the comparison with the submission's layout on p. 48 (the page is
+      not in the repo, and which piece it shows is not known); 4 of 136 curve
+      ends on the cube stop inside the surface, within 0.1 (cube edge 2) of
+      the flat points F (none on the star); exact K from Weierstrass data (the Gauss image has all its
+      sides on the octahedral mirrors, so an octahedral invariant of the
+      Gauss map is a rational function of degree 12); the web app's list.
 - [ ] Gyroid and Schwarz P patches by the same marching-tetrahedra route
       (nodal forms sin x cos y + sin y cos z + sin z cos x = 0 and
       cos x + cos y + cos z = 0), for the kinetic Schwarz D prototype of
