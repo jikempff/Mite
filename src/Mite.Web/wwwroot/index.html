@@ -39,7 +39,7 @@
     <div class="hud hud-hover" id="hud-hover"></div>
     <div class="hud hud-bl">
       <div id="legend" class="legend hidden"><span id="legend-min"></span><i id="legend-bar"></i><span id="legend-max"></span><b id="legend-title"></b></div>
-      <div id="ulegend" class="legend hidden"><span>0</span><i id="ulegend-bar"></i><span>1.3+</span><b id="ulegend-title">lath utilization · 1 = limit</b></div>
+      <div id="ulegend" class="legend hidden"><span>0</span><i id="ulegend-bar"></i><span>1.3+</span><b><span id="ulegend-title">lath utilization · 1 = limit</span><span id="ulegend-old" class="hidden"> · out of date</span></b></div>
       <div id="clegend" class="legend hidden"><span id="clegend-min">45°</span><i id="clegend-bar"></i><span id="clegend-max">135°</span><b id="clegend-title">shear angle · 90° = square cell · black = locked</b></div>
       <div class="hint touch">one finger orbits · two fingers pan and zoom · tap a curve · press and hold the surface to move the seed</div>
       <div class="hint mouse">drag orbit · right-drag pan · scroll zoom · hover / click a curve · shift-click the surface to move the seed · drag the green knob to turn the seed direction</div>
@@ -206,6 +206,7 @@
         <label class="chk" title="Net Joints → NotchesA / NotchesB and Lath Segment → Ne / Ns as solids in the viewport: the half-lap notch at every crossing, the half-lap splice at every cut"><input id="pnotches" type="checkbox"> show the notches</label>
       </div>
       <div class="row"><button id="piecesrun" class="btn" title="Grasshopper: Lath Segment with the Points of Net Joints as its Joints">Cut the laths</button><span class="unit">on the current net, with the Laths section</span></div>
+      <p id="pieces-old" class="stale" role="status"></p>
       <div id="pieces-result" class="hidden">
         <p id="pieces-stats" class="stats"></p>
         <div class="q"><div class="q-h">boards <span id="pieces-boards-txt"></span></div><canvas id="pieces-boards" class="boards"></canvas><div class="caption">one row per stock board, pieces in their family colour, kerfs black, offcut grey · first-fit decreasing (Johnson 1973; within 11/9 of the optimum, Dósa 2007)</div></div>
@@ -230,6 +231,7 @@
       </div>
       <div class="row"><button id="frame" class="btn" title="Grasshopper: Gridshell Analysis">Analyse</button><label class="chk"><input id="deformed" type="checkbox" checked> show deformed ×</label><input id="defscale" type="number" min="1" max="1000" value="20" class="num"></div>
       <p class="note">Laths become beams with the section above (E = 11 GPa, allowable 20 MPa, von Mises with torsion), every crossing a node — rigid, or a bolt that lets the laths turn about the normal. The span in the Shape block sets the metres.</p>
+      <p id="structure-old" class="stale" role="status"></p>
       <p id="frame-stats" class="stats"></p>
     </section>
 
@@ -251,6 +253,7 @@
       <div class="row slider"><label for="kstiff">lath stiffness</label><input id="kstiff" type="range" min="0" max="2" step="0.05" value="0.3"><output for="kstiff">0.3</output></div>
       <div class="row slider"><label for="ksteps">states</label><input id="ksteps" type="range" min="4" max="20" step="1" value="8"><output for="ksteps">8</output></div>
       <div class="row"><button id="kinrun" class="btn">Run the motion</button><span class="unit">on the current asymptotic net — use a coarse spacing</span></div>
+      <p id="motion-old" class="stale" role="status"></p>
       <div id="kin-result" class="hidden">
         <div class="row slider"><label for="kfold">fold</label><input id="kfold" type="range" min="0" max="10" step="1" value="0"><output for="kfold">0</output><button id="kplay" class="ghost small">play</button><button id="krecord" class="ghost small" title="Record the motion there and back as a video of the viewport (downloads a .webm, or .mp4 in Safari)">record</button></div>
         <div class="row"><span class="unit">lath colour</span><div class="chips small" id="kcolour" role="radiogroup" aria-label="lath colour during the motion">
@@ -282,6 +285,7 @@
       </div>
       <div class="row"><label class="chk" title="A strip longer than the bed lies along its diagonal when it fits there; otherwise it is split into pieces lapped between two joints, with two pin holes per lap. Off: such strips go on a drawing of their own, for a longer bed."><input id="ksplit" type="checkbox" checked> split long strips with a lap (Splice) when the diagonal is too short</label></div>
       <div class="row"><button id="kitrun" class="btn">Build the kit</button><button id="kitzip" class="ghost small hidden">download the kit (.zip)</button></div>
+      <p id="kit-old" class="stale" role="status"></p>
       <div id="kit-result" class="hidden">
         <p id="kit-stats" class="stats"></p>
         <div class="kitview"><img id="kit-assembly" alt="flat assembly"></div>

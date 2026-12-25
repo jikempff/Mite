@@ -68,6 +68,7 @@ const S = {
   busy: 0, gen: 0, loading: false, layout: 3,
   history: new History(), fitted: null, cameraHome: null, addressDue: false,
   show: 'net', // what the model shows: the net or one of the results (showResult)
+  era: 0, solved: {}, took: {}, liveMs: 1500, // the settings each result was solved with, how long that took, and what still counts as immediate (refresh)
 };
 
 function busy(on, text) {
@@ -397,23 +398,7 @@ async function traceNet() {
     showEndMarkers();
     showAngleMap(); showIsoLabels();
     const closed = S.stats.boundaryVertices === 0;
-    let s = `A <b>${d.countA}</b>${d.countB ? ` · B <b>${d.countB}</b>` : ''} laths · length <b>${fmt(d.minLength, 2)} … ${fmt(d.maxLength, 2)}</b>` +
-      (d.resolvedSpacing ? ` · spacing <b>${fmt(d.resolvedSpacing, 3)}</b> (${fmt(d.resolvedSpacing * toMetres(), 2)} m)` : '') + ` · ${d.ms} ms`;
-    if (d.crossings) s += `\ncrossings <b>${d.crossings.count}</b> · angles <b>${fmt(d.crossings.minAngle, 1)}° … ${fmt(d.crossings.maxAngle, 1)}°</b> · T-junctions <b>${d.crossings.tJunctions}</b>`;
-    if (d.chebyshev) {
-      const c = d.chebyshev, lock = +$('lockangle').value;
-      const locked = lockedNodes(c, lock);
-      s += `\nshear angles <b>${fmt(c.minAngle, 1)}° … ${fmt(c.maxAngle, 1)}°</b> at ${c.nodeCount} nodes · <b>${locked}</b> locked (outside ${lock}° … ${180 - lock}°)` +
-        `\ncurvature read from the cells (Hazzidakis): ∬K dA = <b>${fmt(c.totalCurvature, 3)}</b> over ${c.cellCount} cells = ${fmt(100 * Math.abs(c.totalCurvature) / (2 * Math.PI), 1)} % of the 2π a single net can cover`;
-    }
-    if (d.curveLevels?.length) s += `\n${d.levelValues.length} levels <b>${fmt(d.levelValues[0], 3)} … ${fmt(d.levelValues[d.levelValues.length - 1], 3)}</b> · ${d.countA} curves`;
-    if (d.web) {
-      const w = d.web;
-      const sym = w.rotational ? 'surface of revolution (rotational AAG web)' : w.symmetry > 1 ? `${w.symmetry}-fold — one sector traced, the rest rotated (nodes repeat within ${fmt(w.symmetryError * toMetres() * 1000, 1)} mm)` : 'none used';
-      s += `\nweb: <b>${w.nodes}</b> nodes · <b>${w.quads}</b> quads · ${w.singular ? `singular seed with <b>${w.rays}</b> rays` : 'regular seed'} · symmetry: <b>${sym}</b>`;
-      s += `\ndiagonals: geodesic error ${fmt(w.diagonalError[0], 3)} (G) / ${fmt(w.diagonalError[1], 3)} — |kg|·spacing, 0 = geodesic`;
-    }
-    $('net-stats').innerHTML = s;
+    $('net-stats').innerHTML = netStats(d);
     $('spacing-count').textContent = `${d.countA + d.countB} laths`;
     const warns = [...d.warnings, ...(d.web?.notes || [])];
     $('net-warn').textContent = warns.join(' ');
@@ -473,12 +458,31 @@ planarized (${r.planarizeIterations} iterations, ${r.fixedNodes ? `${r.fixedNode
   });
 }
 
-function traceNetStatsOnly() {
-  const d = S.netData; if (!d) return;
+/** The figures of a net; the ones in metres follow the span, the locked nodes the lock angle. */
+function netStats(d) {
+  let s = `A <b>${d.countA}</b>${d.countB ? ` · B <b>${d.countB}</b>` : ''} laths · length <b>${fmt(d.minLength, 2)} … ${fmt(d.maxLength, 2)}</b>` +
+    (d.resolvedSpacing ? ` · spacing <b>${fmt(d.resolvedSpacing, 3)}</b> (${fmt(d.resolvedSpacing * toMetres(), 2)} m)` : '') + ` · ${d.ms} ms`;
+  if (d.crossings) s += `\ncrossings <b>${d.crossings.count}</b> · angles <b>${fmt(d.crossings.minAngle, 1)}° … ${fmt(d.crossings.maxAngle, 1)}°</b> · T-junctions <b>${d.crossings.tJunctions}</b>`;
   if (d.chebyshev) {
-    const lock = +$('lockangle').value, locked = lockedNodes(d.chebyshev, lock);
-    $('net-stats').innerHTML = $('net-stats').innerHTML.replace(/at (\d+) nodes · <b>\d+<\/b> locked \(outside \d+° … \d+°\)/, `at $1 nodes · <b>${locked}</b> locked (outside ${lock}° … ${180 - lock}°)`);
+    const c = d.chebyshev, lock = +$('lockangle').value;
+    const locked = lockedNodes(c, lock);
+    s += `\nshear angles <b>${fmt(c.minAngle, 1)}° … ${fmt(c.maxAngle, 1)}°</b> at ${c.nodeCount} nodes · <b>${locked}</b> locked (outside ${lock}° … ${180 - lock}°)` +
+      `\ncurvature read from the cells (Hazzidakis): ∬K dA = <b>${fmt(c.totalCurvature, 3)}</b> over ${c.cellCount} cells = ${fmt(100 * Math.abs(c.totalCurvature) / (2 * Math.PI), 1)} % of the 2π a single net can cover`;
   }
+  if (d.curveLevels?.length) s += `\n${d.levelValues.length} levels <b>${fmt(d.levelValues[0], 3)} … ${fmt(d.levelValues[d.levelValues.length - 1], 3)}</b> · ${d.countA} curves`;
+  if (d.web) {
+    const w = d.web;
+    const sym = w.rotational ? 'surface of revolution (rotational AAG web)' : w.symmetry > 1 ? `${w.symmetry}-fold — one sector traced, the rest rotated (nodes repeat within ${fmt(w.symmetryError * toMetres() * 1000, 1)} mm)` : 'none used';
+    s += `\nweb: <b>${w.nodes}</b> nodes · <b>${w.quads}</b> quads · ${w.singular ? `singular seed with <b>${w.rays}</b> rays` : 'regular seed'} · symmetry: <b>${sym}</b>`;
+    s += `\ndiagonals: geodesic error ${fmt(w.diagonalError[0], 3)} (G) / ${fmt(w.diagonalError[1], 3)} — |kg|·spacing, 0 = geodesic`;
+  }
+  return s;
+}
+
+function traceNetStatsOnly() {
+  if (!S.netData) return;
+  $('net-stats').innerHTML = netStats(S.netData);
+  if (S.aag) $('aag-stats').innerHTML = aagStats(S.aag);
   if (S.lath && S.selected) analyseSelected();
 }
 
@@ -547,12 +551,12 @@ function showResult(kind) {
     if (kind === 'pieces') { drawPieces(); showUtilLegend(false); }
     if (kind === 'structure') {
       v.showPoints('supports', S.frame.supportPoints, 'ink', 10);
-      colourLaths(S.frame.lathUtilization, 'frame stress utilization · 1 = allowable');
+      colourLaths(S.frame.lathUtilization, `frame stress utilization · peak ${fmt(S.frame.maxUtilization, 2)} · 1 = allowable`);
       showDeformed();
     }
   }
   if (was !== kind) $('hud-hover').textContent = '';
-  showSwitch();
+  showSwitch(); markOld();
 }
 
 /** The switch over the model: there once a result is, with the ones that are computed. */
@@ -568,17 +572,71 @@ function showSwitch() {
 /** Results belong to the laths they were computed on: when those change they go, from the panel and from the model. */
 function dropResults() {
   stopKinetics();
-  S.pieces = null; S.frame = null; S.kin = null; S.kit = null; S.show = 'net';
+  S.era++; // a solve still under way on the old laths is discarded when it lands
+  S.pieces = null; S.frame = null; S.kin = null; S.kit = null; S.show = 'net'; S.took = {};
   for (const id of ['pieces-result', 'kin-result', 'kit-result', 'kitzip']) $(id).classList.add('hidden');
   $('frame-stats').textContent = '';
   for (const t of RESULT_LAYERS) S.viewer.clearOverlay(t);
-  showSwitch();
+  showSwitch(); markOld();
 }
 
 /** The surface recedes behind a moved net, and a little behind an optimised one, whose nodes sit a few mm off it. */
 function applyOpacity() {
   const most = S.show === 'motion' && S.kinShown > 0 ? 0.18 : S.aag && S.show !== 'motion' ? 0.45 : 1;
   S.viewer.setMeshOpacity(Math.min(most, surfaceOpacity()));
+}
+
+// ---------------------------------------------------------------------------
+// Results follow the settings they were solved with: the section, the span,
+// the loads. The one on the model, or the one whose own settings are touched,
+// is solved again at once when that is quick; any other says that it is old.
+// ---------------------------------------------------------------------------
+
+const SOLVES = {
+  pieces: { options: () => piecesOptions(), result: () => S.pieces, run: () => runPieces(true), button: 'piecesrun', figures: ['pieces-result'] },
+  structure: { options: () => frameOptions(), result: () => S.frame, run: () => runFrame(true), button: 'frame', figures: ['frame-stats'] },
+  motion: { options: () => kinOptions(), result: () => S.kin, run: () => runKinetics(true), button: 'kinrun', figures: ['kin-stats', 'kin-plot'] },
+  kit: { options: () => kitOptions(), result: () => S.kit, run: () => runKit(), button: 'kitrun', figures: ['kit-result'] },
+};
+const costOf = (kind) => kind === 'motion' ? `motion ${S.drive}` : kind; // a deployment takes far longer than a press
+const isOld = (kind) => { const w = SOLVES[kind]; return !!w?.result() && JSON.stringify(w.options()) !== S.solved[kind]; };
+const isQuick = (kind) => S.took[costOf(kind)] <= S.liveMs;
+
+/** Calls the kernel for a result and notes the settings and the time; null when the laths changed meanwhile. */
+async function solve(kind, opts) {
+  const gen = S.gen, era = S.era, cost = costOf(kind), t = performance.now();
+  const r = await K(kind === 'structure' ? 'frame' : kind === 'motion' ? 'kinetics' : kind, opts);
+  if (gen !== S.gen || era !== S.era) return null;
+  S.solved[kind] = JSON.stringify(opts); S.took[cost] = performance.now() - t;
+  return r;
+}
+
+/** Says beside every old result, on its switch and in the legend that its settings have changed. */
+function markOld() {
+  for (const [kind, w] of Object.entries(SOLVES)) {
+    const old = isOld(kind), note = $(`${kind}-old`), text = old ? `Out of date: the settings changed since this was computed. Press “${$(w.button).textContent}” to update it.` : '';
+    if (note.textContent !== text) note.textContent = text;
+    for (const id of w.figures) $(id).classList.toggle('old', old);
+    const b = $('shown').querySelector(`[data-show=${kind}]`);
+    if (b) { b.classList.toggle('old', old); b.title = `Show ${RESULTS[kind]}${old ? ' (out of date)' : ''}`; }
+  }
+  $('kitzip').disabled = isOld('kit'); // never cut from a kit of other settings
+  $('ulegend-old').classList.toggle('hidden', !isOld(S.show));
+}
+
+let refreshing = false, touched = null;
+/** After a change of the settings; `block` is the result whose own settings changed, if any. */
+async function refresh(block = null) {
+  touched = SOLVES[block] ? block : touched;
+  markOld();
+  if (refreshing) return; // the round under way sees the new settings too
+  if (S.loading || (S.recording && !S.recording.done)) { touched = null; return; }
+  const next = () => [touched, S.show].find((k) => k && isOld(k) && isQuick(k));
+  if (touched !== S.show && RESULTS[touched] && next() === touched) showResult(touched);
+  refreshing = true;
+  try {
+    for (let k = next(); k && !S.loading; k = next()) await SOLVES[k].run();
+  } catch (e) { if (e.message !== 'cancelled') throw e; } finally { refreshing = false; touched = null; markOld(); }
 }
 
 function showUtilLegend(on, title = 'lath utilization · 1 = limit') {
@@ -593,6 +651,14 @@ function colourLaths(utils, title) {
   S.viewer.colorCurves(utils.slice(0, na).map(utilizationColor), utils.slice(na, na + nb).map(utilizationColor), utils.slice(na + nb).map(utilizationColor));
 }
 
+function aagStats(r) {
+  const good = r.geodesicError < 1 && r.starError < 1;
+  return `AAG web · ${r.iterations} iterations · ${r.ms} ms\n` +
+    `geodesic diagonals <b>${fmt(r.initialGeodesicError, 1)}° → ${fmt(r.geodesicError, 2)}°</b> · asymptotic stars <b>${fmt(r.initialStarError, 2)}° → ${fmt(r.starError, 2)}°</b>\n` +
+    `surface moved <b>${fmt(r.meanDeviation * toMetres() * 1000, 1)} mm</b> mean · <b>${fmt(r.maxDeviation * toMetres() * 1000, 1)} mm</b> max` +
+    (good ? ' <span class="ok">✓ every slat straight and flat</span>' : ' <span class="bad">— this surface carries no AAG web close to it; try a surface of revolution or a coarser spacing</span>');
+}
+
 async function runAag() {
   if (!S.netData?.web) { $('aag-stats').textContent = 'Trace a symmetric asymptotic web first.'; $('aag-stats').classList.remove('hidden'); return; }
   const gen = S.gen;
@@ -604,11 +670,7 @@ async function runAag() {
     S.aag = r; $('diagonals').checked = true;
     S.lathUtil = null;
     dropResults(); showResult('net');
-    const good = r.geodesicError < 1 && r.starError < 1;
-    el.innerHTML = `AAG web · ${r.iterations} iterations · ${r.ms} ms\n` +
-      `geodesic diagonals <b>${fmt(r.initialGeodesicError, 1)}° → ${fmt(r.geodesicError, 2)}°</b> · asymptotic stars <b>${fmt(r.initialStarError, 2)}° → ${fmt(r.starError, 2)}°</b>\n` +
-      `surface moved <b>${fmt(r.meanDeviation * toMetres() * 1000, 1)} mm</b> mean · <b>${fmt(r.maxDeviation * toMetres() * 1000, 1)} mm</b> max` +
-      (good ? ' <span class="ok">✓ every slat straight and flat</span>' : ' <span class="bad">— this surface carries no AAG web close to it; try a surface of revolution or a coarser spacing</span>');
+    el.innerHTML = aagStats(r);
     if ($('colorutil').checked || $('solid').checked) await runLathAll();
     updateRecipe();
   });
@@ -820,7 +882,7 @@ function togglePicked(p) {
   if (!best || bd > 0.06 * S.size) return;
   const i = S.picked.findIndex((q) => Math.hypot(q[0] - best[0], q[1] - best[1], q[2] - best[2]) < 1e-9);
   if (i >= 0) S.picked.splice(i, 1); else S.picked.push(best);
-  showPicked();
+  showPicked(); refresh('structure');
 }
 
 function showPicked() {
@@ -834,18 +896,18 @@ function frameOptions() {
   return {
     width: o.width, thickness: o.thickness, shape: o.section, toMetres: toMetres(),
     lineLoad: +$('load').value * 1000, areaLoad: +$('area').value * 1000, density: +$('material').value,
-    supports: $('supports').value, lowestBand: +$('band').value / 100, picked: S.picked.flat(),
+    supports: $('supports').value, lowestBand: +$('band').value / 100, picked: $('supports').value === 'picked' ? S.picked.flat() : [],
     supportType: +$('suptype').value, jointStiffness: jsel === 'k' ? +$('jk').value * 1000 : +jsel,
   };
 }
 
-async function runFrame() {
+/** The three runs that draw take `live`: solved again after a change, they leave the model on what it shows. */
+async function runFrame(live) {
   if (!S.netData) { $('frame-stats').textContent = 'Trace a net first.'; return; }
   await withBusy('solving frame…', async () => {
     const opts = frameOptions();
-    const gen = S.gen;
-    const r = await K('frame', opts);
-    if (gen !== S.gen) return;
+    const r = await solve('structure', opts);
+    if (!r) return;
     S.frame = r.error ? null : r;
     if (r.error) { $('frame-stats').innerHTML = `<span class="bad">${r.error}</span>`; showResult(S.show); return; }
     const jointTxt = opts.jointStiffness < 0 ? 'rigid' : opts.jointStiffness === 0 ? 'hinged' : `k = ${fmt(opts.jointStiffness / 1000, 1)} kN·m/rad`;
@@ -855,7 +917,7 @@ async function runFrame() {
       (r.floatingLaths ? `\n<span class="bad">${r.floatingLaths} lath${r.floatingLaths > 1 ? 's' : ''} reach no support through the net and were left out</span>` : '');
     // deformed at a readable scale: largest displacement drawn as 5 % of the size
     if (r.maxDisplacement > 0) { const k = 0.05 * S.size / (r.maxDisplacement / toMetres()); $('defscale').value = k >= 10 ? Math.round(k) : +k.toPrecision(2); }
-    showResult('structure');
+    showResult(live ? S.show : 'structure');
     updateRecipe();
   });
 }
@@ -919,21 +981,25 @@ function stopKinetics() {
   if (S.kinTimer) { clearInterval(S.kinTimer); S.kinTimer = null; $('kplay').textContent = 'play'; }
 }
 
-async function runKinetics() {
+function kinOptions() {
+  const o = lathOpts();
+  return { drive: S.drive, amplitude: +$('kamp').value, stiffness: +$('kstiff').value, steps: +$('ksteps').value, width: o.width, thickness: o.thickness, maxStrain: o.maxStrain, toMetres: toMetres(), rightAngles: $('ktarget').querySelector('.on')?.dataset.kt === 'right', kick: 0.5 };
+}
+
+async function runKinetics(live) {
   if (!S.netData || S.net !== 'asymptotic') { $('kin-note').textContent = 'Kinetics needs an asymptotic net (two families): pick Asymptotic in the Net block.'; return; }
   stopKinetics();
-  const o = lathOpts();
-  const opts = { drive: S.drive, amplitude: +$('kamp').value, stiffness: +$('kstiff').value, steps: +$('ksteps').value, width: o.width, thickness: o.thickness, maxStrain: o.maxStrain, toMetres: toMetres(), rightAngles: $('ktarget').querySelector('.on')?.dataset.kt === 'right', kick: 0.5 };
-  const gen = S.gen;
   await withBusy(S.drive === 'deploy' ? 'pressing the kit flat and deploying it…' : 'moving the mechanism…', async () => {
-    const r = await K('kinetics', opts);
-    if (gen !== S.gen) return;
-    if (r.error) { $('kin-note').innerHTML = `<span class="bad">${r.error}</span>`; return; }
-    S.kin = r;
-    $('kin-result').classList.remove('hidden');
-    $('kfold').max = r.states.length - 1; $('kfold').value = r.states.length - 1;
-    S.kinShown = r.states.length - 1;
-    showResult('motion');
+    const opts = kinOptions(), r = await solve('motion', opts);
+    if (!r) return;
+    const last = (r.states?.length || 1) - 1, at = live && S.kin ? S.kinShown / Math.max(1, S.kin.states.length - 1) : 1; // solved again: the fold stays
+    S.kin = r.error ? null : r;
+    $('kin-result').classList.toggle('hidden', !S.kin);
+    if (r.error) { $('kin-note').innerHTML = `<span class="bad">${r.error}</span>`; showResult(S.show); return; }
+    r.metres = opts.toMetres;
+    $('kfold').max = last; S.kinShown = Math.round(at * last); $('kfold').value = S.kinShown;
+    showResult(live ? S.show : 'motion');
+    if (S.show !== 'motion') { showKinText(S.kinShown); drawKinPlot(); }
   });
 }
 
@@ -947,7 +1013,7 @@ function colourKinLaths(st) {
   if (!elastic || mode === 'off') { S.viewer.colorCurves(null, null, null); showUtilLegend(false); return; }
   const u = mode === 'envelope' ? r.envelope : st.lathUtil, na = st.a.length;
   S.viewer.colorCurves(u.slice(0, na).map(utilizationColor), u.slice(na).map(utilizationColor), null);
-  showUtilLegend(true, mode === 'envelope' ? 'strain envelope over the whole motion · 1 = limit' : `strain utilization at fold ${st.fold.toFixed(2)} · 1 = limit`);
+  showUtilLegend(true, mode === 'envelope' ? 'strain envelope over the whole motion · 1 = limit' : `strain utilization at fold ${st.fold.toFixed(2)} · peak ${fmt(st.utilization, 2)} · 1 = limit`);
 }
 
 function showKinState(k) {
@@ -958,8 +1024,14 @@ function showKinState(k) {
   applyOpacity();
   S.viewer.setCurves(st.a, st.b); hideFamilies();
   colourKinLaths(st);
+  showKinText(k);
+}
+
+/** The figures of state k, in the metres of the span the motion was solved for. */
+function showKinText(k) {
+  const r = S.kin, st = r.states[k];
   $('kfold').nextElementSibling.value = st.fold.toFixed(2);
-  const m = toMetres(), na = st.a.length;
+  const m = r.metres, na = st.a.length;
   let env = '';
   if (r.envelope?.length) {
     const n = r.envelope.length, over = (st.lathUtil || []).filter((u) => u > 1).length;
@@ -1052,17 +1124,16 @@ function piecesOptions() {
     notches: $('pnotches').checked, lap: 0.5, clearance: 0 };
 }
 
-async function runPieces() {
+async function runPieces(live) {
   if (!S.netData) { $('pieces-stats').textContent = 'Trace a net first.'; $('pieces-result').classList.remove('hidden'); return; }
-  const gen = S.gen, data = S.netData, aag = S.aag;
   const opts = piecesOptions();
   await withBusy('cutting the laths…', async () => {
-    const r = await K('pieces', opts);
-    if (gen !== S.gen || S.netData !== data || S.aag !== aag) return;
+    const r = await solve('pieces', opts);
+    if (!r) return;
     $('pieces-result').classList.remove('hidden');
-    if (r.error) { $('pieces-stats').innerHTML = `<span class="bad">${r.error}</span>`; return; }
-    S.pieces = r;
-    showResult('pieces');
+    S.pieces = r.error ? null : r;
+    if (r.error) { $('pieces-stats').innerHTML = `<span class="bad">${r.error}</span>`; showResult(S.show); return; }
+    showResult(live ? S.show : 'pieces');
     const m = toMetres(), mm = (x) => fmt(x * m * 1000, 0);
     const stockM = +$('pstock').value;
     const bound = r.boards > r.lowerBound ? `at least <b>${r.lowerBound}</b> needed — first-fit decreasing is within 11/9 of the optimum` : 'the lower bound: no packing does better';
@@ -1131,21 +1202,24 @@ function drawBoards(r) {
 
 const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 
-async function runKit() {
-  if (!S.netData || S.net !== 'asymptotic') { $('kit-stats').textContent = 'The kit needs an asymptotic net (two families): pick Asymptotic in the Net block.'; $('kit-result').classList.remove('hidden'); return; }
+function kitOptions() {
   const o = lathOpts();
   const scale = +$('kscale').value, toMm = toMetres() * 1000 / scale;
   // 1 : 1 — the Laths section; a model — its own strip and sheet, in mm of the model
   const width = scale === 1 ? o.width : +$('kwidth').value / toMm, thickness = scale === 1 ? o.thickness : +$('kthick').value / toMm;
-  const opts = { width, thickness, upright: o.upright, joint: +$('kjoint').value, hole: 0, clearance: +$('kclear').value / toMm,
+  return { width, thickness, upright: o.upright, joint: +$('kjoint').value, hole: 0, clearance: +$('kclear').value / toMm,
     toMm, sheetWidth: +$('ksheetw').value, sheetHeight: +$('ksheeth').value, stiffness: 0.3, steps: 8, splice: $('ksplit').checked ? 0 : -1, hub: +$('khub').value, hubRadius: 0 };
-  const gen = S.gen;
+}
+
+async function runKit() {
+  if (!S.netData || S.net !== 'asymptotic') { $('kit-stats').textContent = 'The kit needs an asymptotic net (two families): pick Asymptotic in the Net block.'; $('kit-result').classList.remove('hidden'); return; }
+  const opts = kitOptions(), scale = +$('kscale').value, { width, thickness } = opts;
   await withBusy('pressing the net flat and cutting the strips…', async () => {
-    const r = await K('kit', opts);
-    if (gen !== S.gen) return;
+    const r = await solve('kit', opts);
+    if (!r) return;
     $('kit-result').classList.remove('hidden');
+    S.kit = r.error ? null : r;
     if (r.error) { $('kit-stats').innerHTML = `<span class="bad">${r.error}</span>`; $('kitzip').classList.add('hidden'); return; }
-    S.kit = r;
     const mm = opts.toMm;
     $('kit-stats').innerHTML = `1 : ${scale} · <b>${r.strips}</b> strips · <b>${r.joints}</b> joints${r.hubs ? ` (${r.hubs} hub)` : ''} · <b>${fmt(r.totalLength * mm / 1000, 1)} m</b> of ${fmt(width * mm, 1)} × ${fmt(thickness * mm, 1)} mm · longest <b>${fmt(r.longestStrip * mm, 0)} mm</b>\n` +
       `<b>${r.sheets}</b> sheet${r.sheets === 1 ? '' : 's'} of ${opts.sheetWidth} × ${opts.sheetHeight} mm · material used <b>${(r.utilisation * 100).toFixed(0)} %</b>` + (r.sheets > r.areaBound ? ` (area bound ${r.areaBound})` : '') +
@@ -1160,7 +1234,7 @@ async function runKit() {
     $('kit-assembly').src = svgUrl(r.assemblySvg);
     $('kit-deploy').src = svgUrl(r.deploymentSvg);
     $('kit-sheet').src = svgUrl(r.firstSheetSvg);
-    $('kitzip').classList.remove('hidden');
+    $('kitzip').classList.remove('hidden'); markOld();
   });
 }
 
@@ -1468,7 +1542,7 @@ async function main() {
   S.viewer.onDirectionDrag = (d) => { S.dir = d; };
   S.viewer.onDirectionDragEnd = () => { if (S.net !== 'none') traceNet(); };
   $('shown').innerHTML = Object.entries(RESULTS).map(([k, what]) => `<button data-show="${k}" title="Show ${what}">${k}</button>`).join('');
-  $('shown').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) showResult(b.dataset.show); });
+  $('shown').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { showResult(b.dataset.show); refresh(); } });
   document.querySelectorAll('.cam button').forEach((b) => b.addEventListener('click', () => S.viewer.view(b.dataset.view)));
 
   // analysis
@@ -1544,7 +1618,7 @@ async function main() {
   $('famG').addEventListener('change', famToggle('G', 'famG'));
 
   // structure
-  $('frame').addEventListener('click', runFrame);
+  $('frame').addEventListener('click', () => runFrame().then(() => refresh()));
   $('deformed').addEventListener('change', () => { if (S.frame) showResult('structure'); });
   $('defscale').addEventListener('change', () => { if (S.frame) showResult('structure'); });
   for (const id of ['load', 'area', 'band', 'jk']) $(id).addEventListener('input', (e) => { e.target.nextElementSibling.value = e.target.value; });
@@ -1576,11 +1650,10 @@ async function main() {
     $('ktarget').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
   });
   for (const id of ['kamp', 'kstiff', 'ksteps']) $(id).addEventListener('input', (e) => { e.target.nextElementSibling.value = e.target.value; });
-  $('kinrun').addEventListener('click', runKinetics);
-  $('kitrun').addEventListener('click', runKit);
-  $('piecesrun').addEventListener('click', runPieces);
+  $('kinrun').addEventListener('click', () => runKinetics().then(() => refresh()));
+  $('kitrun').addEventListener('click', () => runKit().then(() => refresh()));
+  $('piecesrun').addEventListener('click', () => runPieces().then(() => refresh()));
   for (const id of ['pstock', 'psplice', 'pmargin', 'pkerf']) $(id).addEventListener('input', (e) => { e.target.nextElementSibling.value = e.target.value; });
-  for (const id of ['pstock', 'psplice', 'pmargin', 'pkerf', 'pbalance', 'pnotches']) $(id).addEventListener('change', () => { if (S.pieces) runPieces(); });
   $('kitzip').addEventListener('click', downloadKit);
   for (const id of ['kclear', 'kwidth', 'kthick']) $(id).addEventListener('input', (e) => { e.target.nextElementSibling.value = e.target.value; });
   $('kscale').addEventListener('change', () => $('kmodel').classList.toggle('hidden', $('kscale').value === '1'));
@@ -1635,7 +1708,11 @@ async function main() {
   window.addEventListener('keydown', (e) => { if (e.key === 'f' && !e.target.closest('input,select,textarea')) S.viewer.view('iso'); });
 
   // the address follows the design; a pasted address or an example opens one
-  for (const ev of ['change', 'click']) $('panel').addEventListener(ev, (e) => { record(e); remember(); });
+  for (const ev of ['change', 'click']) $('panel').addEventListener(ev, (e) => {
+    record(e); remember();
+    if (e.target.closest('.btn')) markOld(); // the runs themselves
+    else refresh(e.target.closest('.block')?.id.replace(/-block$/, '').replace('kinetics', 'motion'));
+  });
   S.viewer.controls.addEventListener('end', remember);
   $('gl').addEventListener('pointerup', () => { record(); remember(); $('stage').classList.add('used'); });
   $('examples').addEventListener('click', (e) => {

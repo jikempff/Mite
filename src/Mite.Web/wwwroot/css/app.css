@@ -50,6 +50,9 @@ button, input, select { font: inherit; color: inherit; }
 .hud-bl .legend i em { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--ink); opacity: 0.8; }
 .hud-bl .legend i em span { position: absolute; top: 9px; left: 0; transform: translateX(-50%); font: 10px var(--mono); color: var(--muted); white-space: nowrap; }
 .hud-bl .legend:has(i em) { margin-bottom: 12px; }
+.hud-bl #ulegend { padding: 4px 8px; margin-left: -8px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 82%, transparent); }
+.hud-bl #ulegend:has(i em) { padding-bottom: 14px; margin-bottom: 4px; }
+#ulegend-old { color: var(--warn); }
 .hud-bl .legend b { font-weight: 400; color: var(--ink); margin-left: 6px; }
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .labels .label { position: absolute; left: 0; top: 0; transform: translate(-1000px, -1000px); font: 11px/1 var(--mono); color: var(--ink); background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--line); border-radius: 3px; padding: 2px 4px; margin: -9px 0 0 6px; white-space: nowrap; }
@@ -120,6 +123,9 @@ button, input, select { font: inherit; color: inherit; }
 .stats { margin: 6px 0 0; font: 12px/1.6 var(--mono); color: var(--muted); white-space: pre-wrap; }
 .stats b { color: var(--ink); font-weight: 500; }
 .warn { margin: 6px 0 0; font-size: 12px; color: var(--warn); }
+.stale { margin: 8px 0 0; padding-left: 8px; border-left: 2px solid var(--warn); font-size: 12px; color: var(--ink); }
+.stale:empty { display: none; }
+.stats.old, .plot.old, #pieces-result.old, #kit-result.old { opacity: .5; }
 .plot { width: 100%; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; margin-top: 8px; }
 .caption { font-size: 11px; color: var(--faint); margin-top: 3px; }
 .recipe { margin: 8px 0 0; padding: 8px 10px; background: var(--surface2); border-radius: 6px; font: 12px/1.5 var(--mono); white-space: pre-wrap; user-select: all; }
@@ -135,6 +141,7 @@ button, input, select { font: inherit; color: inherit; }
 .shown { position: absolute; top: 36px; right: 14px; display: flex; gap: 2px; padding: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; }
 .shown button { border: 0; background: none; border-radius: 999px; padding: 3px 11px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .shown button:hover { color: var(--ink); }
+.shown button.old::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--warn); vertical-align: middle; }
 .shown button.on { background: var(--ink); color: var(--bg); }
 /* undo and redo, beside the views; what they did is said just above them */
 .steps { position: absolute; right: 214px; bottom: 10px; display: flex; gap: 4px; }

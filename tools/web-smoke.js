@@ -22,6 +22,7 @@
 //     section bar, and the phone layout with press-and-hold for the seed.
 //  14. Undo and redo (buttons, keys, slider runs, picked supports, own mesh), and the view kept while a surface changes.
 //  15. One result at a time on the model (pieces, structure, motion), the legend matching the colours, and the switch between them.
+//  16. Results follow the section, span and loads: solved again at once when quick, else marked out of date and no kit to download.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -586,6 +587,45 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const r5 = await seen();
   check(r5.switch === '' && (await rs.$eval('#frame-stats', (e) => e.textContent)) === '' && await rs.$eval('#kin-result', (e) => e.classList.contains('hidden')), `other laths, and the old results are gone (${tell(r5)})`);
   await rs.close();
+  }
+
+  // 16. results follow the settings they were solved with: at once when that is quick, else they say that they are old
+  {
+  const fs = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  fs.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => fs.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  const set = async (id, v) => { await fs.$eval(id, (e, x) => { e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v); await idle(); };
+  const live = (ms) => fs.evaluate((x) => { window.__mite.liveMs = x; }, ms); // how fast the machine is does not decide the check
+  const read = () => fs.evaluate(() => {
+    const s = window.__mite, t = (id) => document.getElementById(id).textContent, old = {};
+    for (const k of ['pieces', 'structure', 'motion', 'kit']) old[k] = t(`${k}-old`) !== '';
+    return { show: s.show, old: Object.keys(old).filter((k) => old[k]).join(), marks: [...document.querySelectorAll('#shown button.old')].map((b) => b.dataset.show).join(), util: s.frame?.maxUtilization, frame: t('frame-stats'), motion: t('kin-stats'), net: t('net-stats'),
+      legend: t('ulegend-title'), legendOld: !document.getElementById('ulegend-old').classList.contains('hidden'), boards: s.pieces?.boards, fold: s.kinShown, states: s.kin?.states.length, zip: !document.getElementById('kitzip').disabled, note: t('structure-old') };
+  });
+  await fs.goto(`${base}/index.html?v=${Date.now()}#spacing=8`); await idle(); await live(1e9);
+  await fs.click('#frame'); await idle(); const f0 = await read();
+  await set('#thick', 40); const f1 = await read();
+  check(f0.old === '' && f1.old === '' && f1.show === 'structure' && f1.util < 0.5 * f0.util && f1.frame !== f0.frame && f1.legend.includes(f1.util.toFixed(2)), `thicker laths, and the structure on the model follows (utilization ${f0.util.toFixed(1)} → ${f1.util.toFixed(1)}, legend "${f1.legend}")`);
+  await set('#area', 2); const f2 = await read();
+  check(f2.util > 1.5 * f1.util && f2.old === '', `a heavier load is solved at once (${f1.util.toFixed(1)} → ${f2.util.toFixed(1)})`);
+
+  await fs.click('#piecesrun'); await idle(); await fs.click('#kinrun'); await idle(); await fs.click('#kitrun'); await idle();
+  await set('#kfold', 2); await live(0);
+  const m0 = await read(); await set('#span', 24); const m1 = await read();
+  check(m0.old === '' && m0.zip && m1.old === 'pieces,structure,motion,kit' && m1.marks === 'pieces,structure,motion' && m1.legendOld && !m1.zip, `a slow machine: another span marks every result out of date, and no kit is downloaded for it (${m1.old}; "${m1.note}")`);
+  check(m1.util === m0.util && m1.motion === m0.motion && m1.net !== m0.net, 'an old result keeps the figures it was solved with; the net reads the new span');
+  await set('#span', await fs.$eval('#span', (e) => e.defaultValue)); const m2 = await read();
+  check(m2.old === '' && m2.marks === '' && m2.zip && !m2.legendOld, 'back at the old span nothing is out of date');
+
+  await set('#span', 24); await live(1e9); await fs.click('#shown [data-show=motion]'); await idle(); const m3 = await read();
+  check(m3.show === 'motion' && m3.old === 'pieces,structure,kit' && m3.fold === 2 && m3.motion !== m0.motion, `the result that is opened is brought up to date, at the fold it stood at (${m3.old} still old, fold state ${m3.fold} of ${m3.states})`);
+  await set('#pstock', 3); const m4 = await read();
+  check(m4.show === 'pieces' && m4.old === 'structure,kit' && m4.boards > m0.boards, `a setting of the pieces shows them, cut again (${m0.boards} → ${m4.boards} boards)`);
+  await set('#ksheetw', 800); const m5 = await read();
+  check(m5.show === 'pieces' && m5.old === 'structure' && m5.zip, 'a setting of the kit builds it again and leaves the model alone');
+  await fs.click('#frame'); await idle(); const m6 = await read();
+  check(m6.show === 'structure' && m6.old === '', 'the button brings the last one up to date');
+  await fs.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));

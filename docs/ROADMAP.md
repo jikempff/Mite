@@ -853,9 +853,16 @@ remains the self-test review page.
 - [x] App: one result at a time — 2026-12-24. `showResult` in `app.js` is the
       only place that draws the net, the pieces, the structure or the motion;
       it takes the others off, so the legend belongs to the colours on screen.
-      A switch over the model brings a computed result back. Open: changing
-      the lath section or the loads leaves the old structure, pieces and
-      motion figures in the panel until they are run again; nothing says so.
+      A switch over the model brings a computed result back.
+- [x] App: results follow their settings — 2026-12-25. `SOLVES` in `app.js`
+      keeps the options each result was solved with; `refresh` compares them
+      after every change of the panel. The result on the model, or the one
+      whose own settings are touched, is solved again when it took under 1.5 s
+      (`S.liveMs`) the last time; the others are dimmed and say that they are
+      out of date, and an outdated kit cannot be downloaded. Open: a new shape
+      or net still drops the results instead of solving the one on the model
+      again; the 60 × 6 mm default section fails the structure check about 60
+      times over at the default 10 m span and 0.5 kN/m².
 - [x] App: undo and redo — 2026-12-23. `js/history.js` keeps the design's
       address text per step, plus the visitor's own mesh and the picked
       supports; a run of arrow keys on one slider is one step, a turned view is
