@@ -1,5 +1,5 @@
-// Downloads: mesh and curves as OBJ, a lath pattern as SVG, the view as PNG,
-// and the Grasshopper recipe as text.
+// Downloads: mesh and curves as OBJ, curves as DXF, the lath patterns as SVG and
+// the view with its legend as PNG.
 
 function download(name, blob) {
   const a = document.createElement('a');
@@ -10,44 +10,101 @@ function download(name, blob) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 
-export function meshToOBJ(vertices, triangles, name = 'mite-mesh') {
+export function meshToOBJ(vertices, triangles, name = 'mite-mesh', scale = 1) {
   const out = [`# Mite ${name}`, `o ${name}`];
-  for (let i = 0; i < vertices.length; i += 3) out.push(`v ${vertices[i]} ${vertices[i + 1]} ${vertices[i + 2]}`);
+  for (let i = 0; i < vertices.length; i += 3) out.push(`v ${vertices[i] * scale} ${vertices[i + 1] * scale} ${vertices[i + 2] * scale}`);
   for (let i = 0; i < triangles.length; i += 3) out.push(`f ${triangles[i] + 1} ${triangles[i + 1] + 1} ${triangles[i + 2] + 1}`);
   return out.join('\n') + '\n';
 }
 
-export function curvesToOBJ(familyA, familyB) {
+/** Curves by layer, `layers` = [{ name, curves }], every point times `scale`. */
+export function curvesToOBJ(layers, scale = 1) {
   const out = ['# Mite curve families as polylines (l records)'];
   let base = 1;
-  const emit = (curves, tag) => {
-    curves.forEach((pts, k) => {
-      out.push(`o ${tag}_${String(k).padStart(3, '0')}`);
-      for (const p of pts) out.push(`v ${p[0]} ${p[1]} ${p[2]}`);
-      out.push('l ' + pts.map((_, i) => base + i).join(' '));
-      base += pts.length;
-    });
-  };
-  emit(familyA || [], 'A');
-  emit(familyB || [], 'B');
+  for (const { name, curves } of layers) curves.forEach((pts, k) => {
+    out.push(`o ${name}_${String(k).padStart(3, '0')}`);
+    for (const p of pts) out.push(`v ${p[0] * scale} ${p[1] * scale} ${p[2] * scale}`);
+    out.push('l ' + pts.map((_, i) => base + i).join(' '));
+    base += pts.length;
+  });
   return out.join('\n') + '\n';
 }
 
-export function unrollToSVG(lath, unitsPerMm = 1) {
-  const pts = [...lath.unrollA, ...lath.unrollB];
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
-  const s = 1 / unitsPerMm; // model units → mm
-  const W = (maxX - minX) * s, H = (maxY - minY) * s;
-  const P = ([x, y]) => `${((x - minX) * s).toFixed(3)},${((maxY - y) * s).toFixed(3)}`;
-  const outline = [...lath.unrollA.map(P), ...[...lath.unrollB].reverse().map(P)].join(' ');
-  const center = lath.unrollCenter.map(P).join(' ');
+/** The same as 3D polylines in a DXF R12, the version every CAD program reads: one layer per family, `layers[].aci` its colour. */
+export function curvesToDXF(layers, scale = 1, metres = true) {
+  const out = [], put = (...pairs) => { for (let i = 0; i < pairs.length; i += 2) out.push(String(pairs[i]), String(pairs[i + 1])); };
+  const at = (p) => { for (let k = 0; k < 3; k++) put(10 * (k + 1), (p[k] * scale).toFixed(6)); };
+  put(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, metres ? 6 : 0, 0, 'ENDSEC');
+  put(0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LTYPE', 70, 1, 0, 'LTYPE', 2, 'CONTINUOUS', 70, 0, 3, 'Solid line', 72, 65, 73, 0, 40, '0.0', 0, 'ENDTAB');
+  put(0, 'TABLE', 2, 'LAYER', 70, layers.length);
+  for (const { name, aci } of layers) put(0, 'LAYER', 2, name, 70, 0, 62, aci || 7, 6, 'CONTINUOUS');
+  put(0, 'ENDTAB', 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES');
+  for (const { name, curves } of layers) for (const pts of curves) {
+    put(0, 'POLYLINE', 8, name, 66, 1, 10, '0.0', 20, '0.0', 30, '0.0', 70, 8);
+    for (const p of pts) { put(0, 'VERTEX', 8, name); at(p); put(70, 32); }
+    put(0, 'SEQEND', 8, name);
+  }
+  put(0, 'ENDSEC', 0, 'EOF');
+  return out.join('\r\n') + '\r\n';
+}
+
+/**
+ * Unrolled laths at 1 : 1, one under the other, in the kit's colours: red cuts, blue engraves the axis and the name.
+ * `laths` = [{ id, name, unrollA, unrollB, unrollCenter }]; `mm` = millimetres per model unit.
+ */
+export function patternsToSVG(laths, mm) {
+  const gap = 10, text = 16, f = (x) => x.toFixed(2);
+  let y = gap, width = 0, body = '';
+  for (const lath of laths) {
+    const pts = [...lath.unrollA, ...lath.unrollB], xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const x0 = Math.min(...xs), top = Math.max(...ys), w = (Math.max(...xs) - x0) * mm, h = (top - Math.min(...ys)) * mm;
+    y += text + 4; // the name stands over its strip, never in the way of the cut
+    const at = y, P = ([a, b]) => `${f(gap + (a - x0) * mm)},${f(at + (top - b) * mm)}`;
+    body += `  <g id="${lath.id}">\n    <text x="${gap}" y="${f(at - 4)}" font-size="${text}" font-family="Helvetica, Arial, sans-serif" fill="#0000ff">${lath.name}</text>\n` +
+      `    <polygon points="${[...lath.unrollA, ...[...lath.unrollB].reverse()].map(P).join(' ')}" fill="none" stroke="#ff0000" stroke-width="0.1"/>\n` +
+      `    <polyline points="${lath.unrollCenter.map(P).join(' ')}" fill="none" stroke="#0000ff" stroke-width="0.1"/>\n  </g>\n`;
+    y += h + gap; width = Math.max(width, w);
+  }
+  width += 2 * gap;
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${W.toFixed(2)}mm" height="${H.toFixed(2)}mm" viewBox="0 0 ${W.toFixed(3)} ${H.toFixed(3)}">
-  <polygon points="${outline}" fill="none" stroke="#000" stroke-width="0.2"/>
-  <polyline points="${center}" fill="none" stroke="#888" stroke-width="0.1" stroke-dasharray="2 1"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="${f(width)}mm" height="${f(y)}mm" viewBox="0 0 ${f(width)} ${f(y)}">
+${body}</svg>
 `;
+}
+
+/**
+ * The picture with what is needed to read it: the page colour behind the model, and a strip under it with
+ * the caption and the colour bars. `bars` = [{ title, lo, hi, stops: [[0…1, css]], ticks: [[0…1, label]] }].
+ */
+export async function pictureWithLegend(src, { caption, bars, ink, muted, paper, font, scale }) {
+  const img = new Image(); img.src = src; await img.decode();
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  const w = img.width / scale, h = img.height / scale, pad = 14, barW = Math.min(240, w - 2 * pad - 70);
+  const wrap = (text, room) => { // whole words, as many lines as they need
+    const lines = ['']; g.font = `12px ${font}`;
+    for (const word of text.split(' ')) { const t = `${lines[lines.length - 1]} ${word}`.trim(); if (g.measureText(t).width <= room || !lines[lines.length - 1]) lines[lines.length - 1] = t; else lines.push(word); }
+    return lines;
+  };
+  const captions = wrap(caption, w - 2 * pad), rows = bars.map((b) => ({ ...b, lines: wrap(b.title, w - 2 * pad) }));
+  const strip = pad + captions.length * 17 + rows.reduce((t, b) => t + 10 + b.lines.length * 17 + 26, 0) + pad;
+  c.width = img.width; c.height = Math.round(img.height + strip * scale);
+  g.fillStyle = paper; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
+  g.setTransform(scale, 0, 0, scale, 0, 0); g.textBaseline = 'top'; g.font = `12px ${font}`;
+  let y = h + pad;
+  const line = (t, colour) => { g.fillStyle = colour; g.textAlign = 'left'; g.fillText(t, pad, y); y += 17; };
+  for (const t of captions) line(t, ink);
+  for (const b of rows) {
+    y += 10; for (const t of b.lines) line(t, ink);
+    g.fillStyle = muted; g.fillText(b.lo, pad, y - 1);
+    const x = pad + Math.ceil(g.measureText(b.lo).width) + 8, grad = g.createLinearGradient(x, 0, x + barW, 0);
+    for (const [t, colour] of b.stops) grad.addColorStop(t, colour);
+    g.fillStyle = grad; g.fillRect(x, y + 1, barW, 9);
+    g.fillStyle = muted; g.fillText(b.hi, x + barW + 8, y - 1);
+    g.font = `10px ${font}`; g.textAlign = 'center';
+    for (const [t, text] of b.ticks) { g.fillStyle = ink; g.fillRect(x + t * barW - 0.5, y - 1, 1, 13); g.fillStyle = muted; g.fillText(text, x + t * barW, y + 14); }
+    g.font = `12px ${font}`; g.textAlign = 'left'; y += 26;
+  }
+  return c.toDataURL('image/png');
 }
 
 export const save = {

@@ -9,7 +9,7 @@ import { Loft } from './loft.js';
 import { readMeshFile } from './loaders.js';
 import { drawLathPlot, drawUnroll } from './plots.js';
 import { SHAPES, GROUPS, CLASSES, symbolSVG } from './shapes.js';
-import { meshToOBJ, curvesToOBJ, unrollToSVG, save } from './export.js';
+import { meshToOBJ, curvesToOBJ, curvesToDXF, patternsToSVG, pictureWithLegend, save } from './export.js';
 import { CONTROLS, EXAMPLES, encodeDesign, decodeDesign, setControl } from './design.js';
 import { History } from './history.js';
 
@@ -556,7 +556,7 @@ function showResult(kind) {
     }
   }
   if (was !== kind) $('hud-hover').textContent = '';
-  showSwitch(); markOld();
+  showSwitch(); markOld(); updateExports();
 }
 
 /** The switch over the model: there once a result is, with the ones that are computed. */
@@ -1287,15 +1287,77 @@ function updateRecipe() {
   if (S.pieces && !S.pieces.error) { const o = piecesOptions(); lines.push(`Net Joints: A, B (W, T, Upright as the laths) → Points, Angles, NotchesA / NotchesB; Lath Segment: Curves = A + B (+ G), Joints = Net Joints Points, StockLength = ${fmt(o.stock, 3)} (${$('pstock').value} m), Margin = ${fmt(o.margin, 4)}, SpliceLength = ${fmt(o.splice, 4)}, Balance = ${o.balance}, Kerf = ${fmt(o.kerf, 4)} → Segments, Cuts, Ne / Ns, Board, Boards, Material, Report`); }
   if (S.kit) lines.push(`Flat Kit: A, B from the net, P = the seed, scale 1 : ${$('kscale').value} (W, T in model units), Upright = ${$('upright').checked}, Joint = ${$('kjoint').value}, HubPlates = ${$('khub').value}, SheetWidth = ${$('ksheetw').value}, SheetHeight = ${$('ksheeth').value}, Splice = ${$('ksplit').checked ? 0 : -1} → Folder + Write for the SVG / DXF / CSV`);
   if (S.kin) lines.push(`Net Kinetics: drive ${S.drive}, amplitude ${$('kamp').value}, Stiffness = ${$('kstiff').value}, Steps = ${$('ksteps').value}`);
+  if (S.shape !== 'file') lines.push(`lengths are in the units of the test shape; the files saved here are in metres, ${fmt(toMetres(), 4)} × as large`);
   $('recipe').textContent = lines.join('\n');
 }
 
-/** An export button is live only when there is something to save, and says what is missing. */
+// ---------------------------------------------------------------------------
+// Export: what the model shows, at the size of the real span
+// ---------------------------------------------------------------------------
+
+/** Metres per unit of a 3D file; the visitor's own mesh keeps its units, so the curves land on the model they came from. */
+const fileScale = () => S.shape === 'file' ? 1 : toMetres();
+
+/** The curves on the model by family: the net (with G, or optimised), its pieces, or the motion at the chosen fold. Hidden families stay out. */
+function shownCurves() {
+  let of = currentFamilies();
+  if (S.show === 'motion') { const st = S.kin.states[S.kinShown]; of = { a: st.a, b: st.b, g: [] }; }
+  if (S.show === 'pieces') { of = { a: [], b: [], g: [] }; S.pieces.piecePolylines.forEach((c, i) => of['abg'[S.pieces.pieceFamily[i]]].push(c)); }
+  return [['A', of.a, 5], ['B', of.b, 1], ['G', of.g, 3]].filter(([f, c]) => c.length && $('fam' + f).checked).map(([name, curves, aci]) => ({ name, curves, aci }));
+}
+
+const fileName = (what, type) => `mite-${S.shape}-${S.net === 'none' ? '' : S.net + '-'}${what}.${type}`;
+const shownName = () => S.show === 'motion' ? `fold-${S.kin.states[S.kinShown].fold.toFixed(2)}` : S.show === 'pieces' ? 'pieces' : 'curves';
+
+/** The cutting pattern of the selected lath, or of every lath of the net. */
+async function downloadPatterns() {
+  const f = currentFamilies(), o = lathOpts(), m = toMetres(), era = S.era, gen = S.gen, sel = S.selected;
+  const which = sel ? [[sel.family, sel.index, f[sel.family.toLowerCase()][sel.index]]] : ['A', 'B', 'G'].flatMap((n) => f[n.toLowerCase()].map((c, i) => [n, i, c]));
+  await withBusy('unrolling the laths…', async () => {
+    const laths = [];
+    for (const [family, i, pts] of which) {
+      const L = await K('lath', pts.flat(), o.width, o.thickness, family !== 'G' && o.upright, o.maxStrain, false, o.section);
+      if (gen !== S.gen || era !== S.era) return;
+      if (L.unrollA?.length) laths.push({ ...L, id: family + i, name: `${family} #${i} · ${fmt(L.flatLength * m * 1000, 0)} mm` });
+      working((laths.length + 1) / which.length);
+    }
+    if (!laths.length) { say('These laths do not unroll'); return; }
+    if (laths.length < which.length) say(`${which.length - laths.length} laths do not unroll and are left out`);
+    save.text(fileName(sel ? `pattern-${sel.family}${sel.index}` : 'patterns', 'svg'), patternsToSVG(laths, m * 1000), 'image/svg+xml');
+  });
+}
+
+/** One colour bar as it stands under the model. */
+function barOf(id) {
+  const box = $(id), i = box.querySelector('i'), [lo, hi] = [...box.children].filter((e) => e.tagName === 'SPAN').map((e) => e.textContent);
+  return { lo, hi, title: [...box.querySelectorAll('b')].map((b) => [...b.childNodes].filter((n) => !n.classList?.contains('hidden')).map((n) => n.textContent).join('')).join(''),
+    stops: [...i.style.background.matchAll(/(rgb\([^)]+\))\s+([\d.]+)%/g)].map((x) => [+x[2] / 100, x[1]]),
+    ticks: [...i.querySelectorAll('em')].map((e) => [parseFloat(e.style.left) / 100, e.textContent]) };
+}
+
+async function downloadPicture() {
+  const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
+  S.viewer.setOverlayVisible('seed', false); // a handle, not part of the design
+  const { url, scale } = S.viewer.screenshot();
+  S.viewer.setOverlayVisible('seed', true);
+  const laths = S.netData ? ` · ${$('nets').querySelector('.on').textContent.toLowerCase()} · ${S.netData.countA + S.netData.countB} laths of ${$('width').value} × ${$('thick').value} mm` : '';
+  const fold = S.show === 'motion' ? ` · fold ${S.kin.states[S.kinShown].fold.toFixed(2)}` : S.show === 'net' ? '' : ` · ${S.show}`;
+  save.png(fileName(S.show === 'motion' ? shownName() : S.show, 'png'), await pictureWithLegend(url, { scale, paper: col('--bg'), ink: col('--ink'), muted: col('--muted'), font: getComputedStyle(document.body).fontFamily,
+    caption: `${SHAPES[S.shape].name}${laths} · span ${$('span').value} m${fold}`, bars: ['legend', 'ulegend', 'clegend'].filter((id) => !$(id).classList.contains('hidden')).map(barOf) }));
+}
+
+/** An export button is live only when there is something to save, and says what is missing; the line under them says what is saved. */
 function updateExports() {
-  const set = (id, ok, missing) => { const b = $(id); b.disabled = !ok; b.title = ok ? '' : missing; };
+  const set = (id, ok, missing, what = '') => { const b = $(id); b.disabled = !ok; b.title = ok ? what : missing; };
+  const sel = S.selected, laths = S.net !== 'isocurves';
   set('dl-mesh', !!S.vertices, 'No surface yet');
-  set('dl-curves', !!S.netData, 'Choose a net first');
-  set('dl-pattern', !!S.lath?.unrollA?.length, 'Select a lath in the viewport first');
+  for (const id of ['dl-curves', 'dl-dxf']) set(id, !!S.netData && shownCurves().length > 0, 'Choose a net first');
+  set('dl-pattern', !!S.netData && laths, laths ? 'Choose a net first' : 'Isocurves are not laths', 'Grasshopper: Lath Unroll');
+  $('dl-pattern').textContent = sel ? `pattern of ${sel.family} #${sel.index} .svg` : 'all patterns .svg';
+  const showing = { net: S.netData ? 'the net' : 'the surface', pieces: 'the pieces', structure: 'the net', motion: 'the motion at this fold' }[S.show];
+  $('export-note').textContent = `Curves and picture save what the model shows: ${showing}. ` +
+    (S.shape === 'file' ? '3D files keep the units of your mesh' : `3D files are in metres, at the span of ${$('span').value} m`) +
+    `; patterns are 1 : 1 in millimetres, ${sel ? 'of the selected lath' : 'every lath on one sheet, or select one'}.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1512,6 +1574,7 @@ async function main() {
     S.selected = o;
     S.viewer.selectCurve(o);
     if (o) analyseSelected(); else { $('lath-result').classList.add('hidden'); S.viewer.clearOverlay('sweep'); }
+    updateExports();
   };
   S.viewer.onHover = (o) => {
     if (!o) { $('hud-hover').textContent = ''; return; }
@@ -1699,17 +1762,18 @@ async function main() {
   document.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('drop').classList.add('hidden'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
 
   // export
-  $('dl-mesh').addEventListener('click', () => save.text(`mite-${S.shape}.obj`, meshToOBJ(S.vertices, S.triangles, S.shape)));
-  $('dl-curves').addEventListener('click', () => { if (S.netData) save.text(`mite-${S.net}.obj`, curvesToOBJ(S.netData.a, S.netData.b)); });
-  $('dl-pattern').addEventListener('click', () => { if (S.lath?.unrollA?.length) save.text('mite-lath-pattern.svg', unrollToSVG(S.lath), 'image/svg+xml'); });
-  $('dl-png').addEventListener('click', () => save.png('mite-view.png', S.viewer.screenshot()));
+  $('dl-mesh').addEventListener('click', () => save.text(`mite-${S.shape}.obj`, meshToOBJ(S.vertices, S.triangles, S.shape, fileScale())));
+  $('dl-curves').addEventListener('click', () => save.text(fileName(shownName(), 'obj'), curvesToOBJ(shownCurves(), fileScale())));
+  $('dl-dxf').addEventListener('click', () => save.text(fileName(shownName(), 'dxf'), curvesToDXF(shownCurves(), fileScale(), S.shape !== 'file'), 'application/dxf'));
+  $('dl-pattern').addEventListener('click', downloadPatterns);
+  $('dl-png').addEventListener('click', downloadPicture);
   $('dl-recipe').addEventListener('click', () => { updateRecipe(); $('recipe').classList.toggle('hidden'); });
 
   window.addEventListener('keydown', (e) => { if (e.key === 'f' && !e.target.closest('input,select,textarea')) S.viewer.view('iso'); });
 
   // the address follows the design; a pasted address or an example opens one
   for (const ev of ['change', 'click']) $('panel').addEventListener(ev, (e) => {
-    record(e); remember();
+    record(e); remember(); updateExports();
     if (e.target.closest('.btn')) markOld(); // the runs themselves
     else refresh(e.target.closest('.block')?.id.replace(/-block$/, '').replace('kinetics', 'motion'));
   });

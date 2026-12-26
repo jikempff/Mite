@@ -725,5 +725,13 @@ export class Viewer {
     this.canvas.addEventListener('pointerup', up);
   }
 
-  screenshot() { this.render(); return this.canvas.toDataURL('image/png'); }
+  /** The view as a PNG at least `width` pixels wide, sharper than the screen; `scale` = its pixels per screen pixel. */
+  screenshot(width = 2400) {
+    const r = this.renderer, was = r.getPixelRatio(), w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const scale = Math.min(Math.max(was, width / w), 4096 / Math.max(w, h)); // 4096: what every WebGL 2 device draws
+    r.setPixelRatio(scale); this.render();
+    const url = this.canvas.toDataURL('image/png');
+    r.setPixelRatio(was); this.render();
+    return { url, scale };
+  }
 }

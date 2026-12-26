@@ -854,6 +854,14 @@ remains the self-test review page.
       only place that draws the net, the pieces, the structure or the motion;
       it takes the others off, so the legend belongs to the colours on screen.
       A switch over the model brings a computed result back.
+- [x] App: exports at true size — 2026-12-26. `js/export.js`: patterns 1 : 1
+      in mm for every lath (they were in model units), curves as DXF R12 3D
+      polylines per family layer, 3D files in metres (the visitor's own mesh
+      keeps its units), the picture with caption and colour bars. `shownCurves`
+      in `app.js` decides what is saved: what the model shows. Open: the joints
+      are not marked on the patterns (the kit has them, for asymptotic nets
+      only), strips longer than a sheet are not split, the swept laths have no
+      file, and there is no vector picture.
 - [x] App: results follow their settings — 2026-12-25. `SOLVES` in `app.js`
       keeps the options each result was solved with; `refresh` compares them
       after every change of the panel. The result on the model, or the one

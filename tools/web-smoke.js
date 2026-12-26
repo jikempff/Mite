@@ -23,6 +23,7 @@
 //  14. Undo and redo (buttons, keys, slider runs, picked supports, own mesh), and the view kept while a surface changes.
 //  15. One result at a time on the model (pieces, structure, motion), the legend matching the colours, and the switch between them.
 //  16. Results follow the section, span and loads: solved again at once when quick, else marked out of date and no kit to download.
+//  17. Exports: DXF, OBJ and patterns at true size, what the model shows, the picture with its colour bar.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -409,7 +410,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const design = (p) => p.evaluate(() => { const s = window.__mite, v = (id) => document.getElementById(id); return { shape: s.shape, c: s.params[0], net: s.net, layout: s.layout, seed: s.seed, spacing: v('spacing').value, width: v('width').value,
     util: v('colorutil').checked, laths: s.netData.countA + s.netData.countB, cam: s.viewer.getCamera().map((x) => +x.toFixed(1)).join(), hash: location.hash }; });
   const d0 = await open('');
-  check((await design(d0)).hash === '' && await d0.$eval('#dl-pattern', (b) => b.disabled) && !(await d0.$eval('#dl-mesh', (b) => b.disabled)), 'a plain visit keeps a plain address, and an export with nothing to save is disabled');
+  check((await design(d0)).hash === '', 'a plain visit keeps a plain address');
   await d0.click('#shape-current'); await d0.click('#shape-list [data-shape=catenoid]');
   await d0.click('#layouts [data-layout="1"]');
   await d0.$eval('#spacing', (e) => { e.value = 6; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -626,6 +627,51 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   await fs.click('#frame'); await idle(); const m6 = await read();
   check(m6.show === 'structure' && m6.old === '', 'the button brings the last one up to date');
   await fs.close();
+  }
+
+  // 17. exports: true sizes, what the model shows, and a picture that can be read on its own
+  {
+  const xs = await browser.newPage({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  xs.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => xs.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  const get = async (id) => { const w = xs.waitForEvent('download', { timeout: 120000 }); await xs.click(id); const d = await w; return { name: d.suggestedFilename(), bytes: require('fs').readFileSync(await d.path()) }; };
+  const dxf = (b) => { // layers and points of the polylines, read back as code / value pairs
+    const t = b.toString().split('\r\n'), n = {}, x = []; let kind = '';
+    for (let i = 0; i + 1 < t.length; i += 2) { const [c, v] = [+t[i], t[i + 1]]; if (c === 0) kind = v; if (c === 8 && kind === 'POLYLINE') n[v] = (n[v] || 0) + 1; if (c === 10 && kind === 'VERTEX') x.push(+v); }
+    return { n, dx: Math.max(...x) - Math.min(...x), units: +t[t.indexOf('$INSUNITS') + 2] };
+  };
+  await xs.goto(`${base}/index.html?v=${Date.now()}#spacing=8&width=80`); await idle();
+  const want = await xs.evaluate(() => { const s = window.__mite; return { a: s.netData.countA, b: s.netData.countB }; });
+  const c0 = await get('#dl-dxf'), d0x = dxf(c0.bytes);
+  check(d0x.n.A === want.a && d0x.n.B === want.b && d0x.units === 6 && d0x.dx > 9.5 && d0x.dx < 10.01, `the net as DXF: ${d0x.n.A} A and ${d0x.n.B} B polylines on their layers, ${d0x.dx.toFixed(2)} m wide at a span of 10 m (${c0.name})`);
+  const mesh = (await get('#dl-mesh')).bytes.toString().split('\n').filter((l) => l.startsWith('v ')).map((l) => +l.split(' ')[1]);
+  check(Math.abs(Math.max(...mesh) - Math.min(...mesh) - 10) < 1e-3, 'the mesh file has the same metres');
+
+  const all = await get('#dl-pattern'), svg = all.bytes.toString();
+  const strips = [...svg.matchAll(/<text[^>]*>([ABG]) #(\d+) · (\d+) mm<\/text>\s*<polygon points="([^"]+)"/g)].map((m) => { const p = m[4].split(' ').map((q) => q.split(',').map(Number)); return { mm: +m[3], long: Math.max(...p.map((q) => q[0])) - Math.min(...p.map((q) => q[0])), end: Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]), y0: Math.min(...p.map((q) => q[1])), y1: Math.max(...p.map((q) => q[1])) }; });
+  const upright = strips.every((s) => Math.abs(s.long - s.mm) < 0.02 * s.mm), wide = strips.every((s) => Math.abs(s.end - 80) < 1), apart = strips.every((s, i) => !i || s.y0 > strips[i - 1].y1 + 5);
+  check(strips.length === want.a + want.b && upright && wide && apart && Math.max(...strips.map((s) => s.mm)) > 5000, `every lath as a strip at 1 : 1 (${strips.length} strips, up to ${Math.max(...strips.map((s) => s.mm))} mm long, ${strips[0]?.end.toFixed(1)} mm wide, none on another)`);
+  await xs.evaluate(() => { const s = window.__mite; s.viewer.onPickCurve(s.viewer.curveObjects.find((o) => o.family === 'B' && o.index === 1)); });
+  const one = await get('#dl-pattern');
+  check(/pattern-B1\.svg$/.test(one.name) && (one.bytes.toString().match(/<polygon/g) || []).length === 1, `a selected lath gives its own pattern (${one.name})`);
+  await xs.evaluate(() => window.__mite.viewer.onPickCurve(null));
+
+  const size = (b) => [b.readUInt32BE(16), b.readUInt32BE(20)], stage = await xs.$eval('#gl', (e) => [e.clientWidth, e.clientHeight]);
+  const plain = size((await get('#dl-png')).bytes);
+  await xs.click('#frame'); await idle();
+  const shot = await get('#dl-png'), lit = size(shot.bytes);
+  check(plain[0] >= 2400 && plain[1] / plain[0] > stage[1] / stage[0] + 0.02 && lit[1] > plain[1] + 60, `the picture is sharper than the screen and carries its caption and colour bar (${plain.join(' × ')}, with the stress ${lit.join(' × ')})`);
+  check(await xs.evaluate(() => { const v = window.__mite.viewer; return v.renderer.getPixelRatio() === Math.min(2, devicePixelRatio); }), 'the screen keeps its own resolution afterwards');
+
+  await xs.check('#diagonals'); await idle();
+  const g = dxf((await get('#dl-dxf')).bytes); await xs.uncheck('#famB'); const h = dxf((await get('#dl-dxf')).bytes); await xs.check('#famB');
+  check(g.n.G > 0 && g.n.B === want.b && !h.n.B && h.n.G === g.n.G, `the geodesic family is in the file, a hidden family is not (${JSON.stringify(g.n)} → ${JSON.stringify(h.n)})`);
+  await xs.uncheck('#diagonals'); await idle(); await xs.click('#kinrun'); await idle();
+  const flat = await get('#dl-curves'), z = flat.bytes.toString().split('\n').filter((l) => l.startsWith('v ')).map((l) => +l.split(' ')[3]);
+  check(/fold-1\.00\.obj$/.test(flat.name) && Math.max(...z) - Math.min(...z) < 0.2 && z.length > 0, `the motion is saved at the fold on the model (${flat.name}, ${(Math.max(...z) - Math.min(...z)).toFixed(3)} m high)`);
+  await xs.click('#nets [data-net=none]');
+  check(await xs.evaluate(() => ['dl-curves', 'dl-dxf', 'dl-pattern'].every((id) => document.getElementById(id).disabled) && !document.getElementById('dl-mesh').disabled), 'without a net there are no curves or patterns to save');
+  await xs.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));
