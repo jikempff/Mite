@@ -2991,6 +2991,30 @@ Open
       (Net Joints / Lath Segment see only A × B; the `Midpoints` output is
       there for a Mite Net). The "equal intersection angles" of Wan et al.
       also cover the G–A angle (120° / 60° in a regular kagome): not imposed.
+- [x] The seed of an Asymptotic Web, and its messages — 2026-12-26 (B; the
+      Asymptotic Web and AAG part of (j) in B's runtime messages).
+      `Gridshells/WebReach`: the nodes on the two curves through the seed are
+      data on two characteristics, which decide the net only in the
+      characteristic quadrilateral they span (Goursat's problem), so a point is
+      reached when both asymptotic curves through it cross a seed curve. 120
+      sample points, two traces each and one crossing matrix rate every sample
+      as a seed; flat points are rated by their rays. Against the closed form
+      on z = x² − y² (seed at (s, 0) reaches |x ± y| ≤ 2 − s): within 3 points
+      for s = 0 … 0.75, best seed the centre. Findings: without a seed the
+      annular saddle's web reaches 37 % (68 % from the named seed), the `wave`
+      shape's web has no cells at all, a Schwarz D cube's reaches a third.
+      `InputAdvice.Web` names the seed or the Spacing; `InputAdvice.Aag`
+      separates too few iterations from a surface without an AAG web; AAG is
+      skipped without cells (it reported 0° there). Tests `WebReachTests` (16),
+      bench +2, smoke test +1.
+      Open: (a) without a Seed the web still starts at the middle of the mesh;
+      starting at the best seed would change saved definitions, José decides;
+      (b) going on past the quadrilateral: nodes every Spacing along the last
+      lath, so that one web fills an annulus or a Schwarz D cube; (c) the AAG
+      solve wanders after it has settled: on the catenoid the star error is
+      0.03° at 8 to 32 iterations and 1.36° at 64, so it should stop at its
+      best state; (d) the reach in the web app; (e) rotational webs are not
+      rated.
 - [ ] Refinement: subdivide the AAG web and re-optimise so the laths between
       nodes are smooth (now straight node-to-node chords after AAG; the
       tri-hex mode already refines every lath by its midpoint vertex, with

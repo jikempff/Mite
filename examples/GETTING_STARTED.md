@@ -107,6 +107,13 @@ Use a doubly-curved mesh. For asymptotic nets it must have anticlastic
   the angle range reached and the warning says so; the `Angles` output has the
   angle at every node
 
+The seed decides how much of the surface gets a net: a lath is drawn only where
+it crosses one of the two curves through the seed, so some parts get laths of
+one family or none. The `reach` line of the `R`
+report gives the share. When another seed covers clearly more, or the web is
+empty or has no cells, a message names the seed or the spacing to use. The seed
+is written as `{x, y, z}`: copy it into a panel and wire that into `S`.
+
 `A` and `B` are the upright laths, `G` the flat diagonals (or mid chains), `N`
 the nodes and `Q` the net as a quad mesh. A seed on a flat point (the centre of a 3-fold Enneper
 surface) is a singular node where six laths meet. Triangulating with `G` is what

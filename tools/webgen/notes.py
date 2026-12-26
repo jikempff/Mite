@@ -130,3 +130,15 @@ def _mode_check(name):
 for _name in sorted(set(_MODES["byComponent"]) | {m.split(".")[0] for m in _MODES["missing"]}):
     if _name in NOTES:
         NOTES[_name]["checks"] = list(NOTES[_name]["checks"]) + [_mode_check(_name)]
+
+# How much of the saddle a seed reaches (2026-12-26, Gridshells/WebReach).
+NOTES['Asymptotic Web']['shapes'] = list(NOTES['Asymptotic Web']['shapes']) + [('webReachMiddle', 'reach · no Seed'), ('webReachNamed', 'reach · Seed from the message')]
+NOTES['Asymptotic Web']['expect'] = list(NOTES['Asymptotic Web']['expect']) + [
+    "A web covers only the points whose two asymptotic curves both cross a curve through the seed; the rest gets laths of one family or none, at any Spacing. The Report gives the share it reaches, and when another seed reaches clearly more the component names it as {x, y, z}, ready for a panel into Seed. On the annular saddle the middle of the mesh is the hole, so the web without a Seed starts on its rim and misses most of the ring.",
+    "The component also says why a web is empty (where the seed lies and how far the saddle is), why it has no cells (Spacing longer than a seed curve, with the Spacing that works), and whether AAG failed for lack of iterations or because the surface carries no such web."]
+NOTES['Asymptotic Web']['checks'] = list(NOTES['Asymptotic Web']['checks']) + [
+    ("Reach of a seed at (s, 0) on z = x² − y² against the closed form |x ± y| ≤ 2 − s; the best seed is the centre",
+     "(()=>{const r=N.webReach.saddle;return [r.every(x=>Math.abs(x.share-x.truth)<0.03&&x.best>0.999&&x.off<0.05),r.map(x=>'s = '+x.s+': '+(100*x.share).toFixed(1)+' % (exact '+(100*x.truth).toFixed(1)+' %)').join(' · ')];})()"),
+    ("The messages name a fix that works: the seed on the annular saddle, the Spacing on the saddle, the way back from the convex side of a torus; silent on six complete webs",
+     "(()=>{const d=N.webReach;return [d.after>d.before+0.2&&Math.abs(d.after-d.named)<0.03&&d.cells===0&&d.cellsFix>0&&Math.abs(d.run-Math.SQRT2)<1e-3&&d.torusCode==='web-seed-outside-saddle'&&d.torusNear>=1.414&&d.loud.length===0,'annulus '+Math.round(100*d.before)+' % → '+Math.round(100*d.after)+' % (named: '+Math.round(100*d.named)+' %); Spacing 3 against a curve of '+d.run.toFixed(3)+': 0 cells → '+d.cellsFix+' at '+d.suggested+'; torus: '+d.torusNear+' to the saddle; “'+d.message+'”'+(d.loud.length?' · loud: '+d.loud.join(', '):'')];})()"),
+]

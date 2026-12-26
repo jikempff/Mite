@@ -3275,6 +3275,54 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
 }
 
 
+// ---------- Asymptotic Web: how much of the saddle a seed reaches, and what the component says about it (WebReach) ----------
+{
+    var t = Stopwatch.StartNew();
+    (MeshData M, AsymptoticWeb.Result W, WebReach.Result R, List<Mite.Core.Diagnostics.Advice> A) RunWeb(MeshData mesh, double sp, int seed)
+    {
+        var pcR = PrincipalCurvature.Compute(mesh);
+        var w = AsymptoticWeb.Build(mesh, pcR, seed, new AsymptoticWeb.Options { Spacing = sp });
+        var r = w.RotationalWeb ? null! : WebReach.Measure(mesh, pcR, w);
+        return (mesh, w, r, Mite.Core.Diagnostics.InputAdvice.Web(mesh, pcR, w, r));
+    }
+    // z = x² − y² on |x|, |y| ≤ 1: a seed at (s, 0) reaches |x ± y| ≤ 2 − s
+    var sadR = TestMeshes.CreateSaddle(80, 2.0); var projS = new MeshProjection(sadR);
+    double Truth(double s)
+    {
+        double all = 0, got = 0; const int N = 400;
+        for (int i = 0; i < N; i++) for (int j = 0; j < N; j++)
+        {
+            double x = -1 + 2 * (i + 0.5) / N, y = -1 + 2 * (j + 0.5) / N, da = Math.Sqrt(1 + 4 * x * x + 4 * y * y);
+            all += da; if (Math.Abs(x + y) <= 2 - s && Math.Abs(x - y) <= 2 - s) got += da;
+        }
+        return got / all;
+    }
+    var rows = new List<object>();
+    foreach (double s in new[] { 0, 0.25, 0.5, 0.75 })
+    {
+        var r = RunWeb(sadR, 0.2, projS.NearestVertexGlobal(new Vec3d(s, 0, s * s)));
+        rows.Add(new { s, share = R3(r.R.Share), truth = R3(Truth(s)), best = R3(r.R.BestShare), off = R3(r.R.BestSeed.Length) });
+    }
+    // the annular saddle: the automatic seed against the one the message names
+    var annR = AnalyticShapes.Build("annulus", 0, 0, 0, 48).ToTriangulated();
+    var before = RunWeb(annR, 0, -1); var after = RunWeb(annR, 0, before.R.BestVertex);
+    foreach (var (key, r, label) in new[] { ("webReachMiddle", before, "annular saddle, no Seed"), ("webReachNamed", after, "annular saddle, the Seed the message names") })
+        scenes[key] = new { label = $"{label}: {Math.Round(100 * r.R.Share)} % reached", wire = Edges(annR, 1), a = r.W.A.Select(l => Line(l, 2)).ToArray(), b = r.W.B.Select(l => Line(l, 2)).ToArray(), joints = new[] { P(r.W.Seed) }, bare = r.R.Unreached.Select(P).ToArray() };
+    // Spacing longer than the seed curves, and a seed on the convex side of a torus
+    var longSp = RunWeb(TestMeshes.CreateSaddle(40, 2.0), 3, -1); var longFix = RunWeb(longSp.M, longSp.A[0].Suggested, -1);
+    var tor = TestMeshes.CreateTorus(3, 1, 64, 32).ToTriangulated();
+    var outer = RunWeb(tor, 0.3, new MeshProjection(tor).NearestVertexGlobal(new Vec3d(4, 0, 0)));
+    var loudR = new List<string>();
+    foreach (var name in new[] { "saddle", "enneper", "enneper3", "ruled", "catenoid", "hyperboloid" })
+        loudR.AddRange(RunWeb(AnalyticShapes.Build(name, 0, 0, 0, 48).ToTriangulated(), 0, -1).A.Select(x => name + ": " + x.Code));
+    numbers["webReach"] = new
+    {
+        saddle = rows, before = R3(before.R.Share), named = R3(before.R.BestShare), after = R3(after.R.Share), message = before.A.FirstOrDefault(x => x.Code == "web-reach")?.Message ?? "",
+        cells = longSp.W.Quads.Count, run = longSp.A[0].Measured, suggested = longSp.A[0].Suggested, cellsFix = longFix.W.Quads.Count,
+        torusCode = outer.A[0].Code, torusNear = R3(outer.A[0].Measured), loud = loudR, ms = t.ElapsedMilliseconds,
+    };
+}
+
 // ---------- Asymptotic Web: tri-hex (midpoint) AAG webs and the constant crossing angle ----------
 {
     AsymptoticWeb.Result WebOf(MeshData mesh, double sp, int seed = -1) => AsymptoticWeb.Build(mesh, PrincipalCurvature.Compute(mesh, 2), seed, new AsymptoticWeb.Options { Spacing = sp });
