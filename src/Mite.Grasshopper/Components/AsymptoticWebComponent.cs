@@ -97,17 +97,19 @@ public class AsymptoticWebComponent : MiteComponent
             Spacing = spacing, Symmetry = symmetry, ShouldCancel = Cancelled,
             Progress = Progress("web", 0.02, aag ? 0.4 : 1)
         });
-        foreach (var n in web.Notes) AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, n);
+        // How much of the saddle this seed decides, and which seed decides most: named in the
+        // messages when the web is empty, has no cells or leaves a part of the surface without a net
+        var reach = web.RotationalWeb ? null : WebReach.Measure(data, pc, web, new WebReach.Options { ShouldCancel = Cancelled });
+        var advice = Mite.Core.Diagnostics.InputAdvice.Web(data, pc, web, reach);
+        Report(advice);
+        if (web.Nodes.Count > 0) foreach (var n in web.Notes) AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, n);
         // Node distance against the mesh edge and the saddle region (the same rules as the nets' Spacing)
         var saddle = new bool[data.VertexCount];
         for (int i = 0; i < saddle.Length; i++) saddle[i] = pc.K1[i] * pc.K2[i] < 0;
-        Report(Mite.Core.Diagnostics.InputAdvice.Spacing(web.Spacing, spacing > 0, 0, false, proj.AverageEdgeLength,
-            Mite.Core.Diagnostics.InputAdvice.RegionSize(data, saddle), "Spacing", "nodes"));
-        if (web.Nodes.Count == 0)
-        {
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No web: the seed has no asymptotic directions (K ≥ 0) — move it onto the saddle-shaped part.");
-            return;
-        }
+        if (web.Nodes.Count == 0) return;   // the advice above says why
+        if (!advice.Any(x => x.Code == "web-no-cells"))
+            Report(Mite.Core.Diagnostics.InputAdvice.Spacing(web.Spacing, spacing > 0, 0, false, proj.AverageEdgeLength,
+                Mite.Core.Diagnostics.InputAdvice.RegionSize(data, saddle), "Spacing", "nodes"));
 
         var lines = new List<string>
         {
@@ -116,6 +118,7 @@ public class AsymptoticWebComponent : MiteComponent
                 : $"{(web.Singular ? $"singular seed, {web.Rays} rays" : "regular seed")} · symmetry {(web.SymmetryOrder > 1 ? $"{web.SymmetryOrder}-fold (nodes repeat within {web.SymmetryError:G3})" : "none used")}",
             $"diagonal geodesic error |kg|·spacing: {web.DiagonalGeodesicError[0]:G3} (family 0) / {web.DiagonalGeodesicError[1]:G3}",
         };
+        if (reach != null && !double.IsNaN(reach.Share)) lines.Add(Mite.Core.Diagnostics.InputAdvice.ReachLine(web, reach));
         if (midpoint) lines.Add($"tri-hex: {web.MidChains.Count} mid chains through {web.MidChains.Sum(c => c.Length)} lath midpoints · chord-midpoint |kg|·spacing {web.MidGeodesicError[0]:G3} / {web.MidGeodesicError[1]:G3} (chord midpoints zigzag by O(spacing²): run AAG to place the crossings)");
 
         List<Vec3d[]> a = web.A, b = web.B, g = new();
@@ -137,7 +140,9 @@ public class AsymptoticWebComponent : MiteComponent
         else
             for (int i = 0; i < web.Diagonals.Count; i++) if (web.DiagonalFamily[i] == fam) g.Add(web.Diagonals[i]);
         Mesh? fineMesh = null;
-        if (aag)
+        if (aag && web.Quads.Count == 0)
+            Report(Mite.Core.Diagnostics.InputAdvice.Aag(0, 0, 0, iterations, angle, 0));
+        else if (aag)
         {
             var r = AagWeb.Optimize(data, web, new AagWeb.Options { Iterations = Math.Max(1, iterations), Proximity = Math.Max(0, proximity), Progress = Progress("AAG", 0.4, 1), GeodesicFamily = fam, Midpoint = midpoint, CrossingAngle = angle, ShouldCancel = Cancelled });
             a = r.A; b = r.B; g = r.G; nodes = r.Nodes;
@@ -147,10 +152,7 @@ public class AsymptoticWebComponent : MiteComponent
                 (midpoint ? $" · laths asymptotic at the midpoints {r.InitialAsymptoticError:0.##}° → {r.AsymptoticError:0.###}° · midpoints shifted {r.MeanMidpointShift:P1} of the spacing (max {r.MaxMidpointShift:P1})" : "") +
                 $" · surface moved {r.MeanDeviation:G3} mean, {r.MaxDeviation:G3} max · nodes moved {r.MeanNodeMove:G3} mean, {r.MaxNodeMove:G3} max · {r.Iterations} iterations");
             lines.Add($"crossing angle: {r.InitialAngleMin:0.#}–{r.InitialAngleMax:0.#}° (mean {r.InitialAngleMean:0.#}°) → {r.AngleMin:0.#}–{r.AngleMax:0.#}° (mean {r.AngleMean:0.#}°)" + (angle > 0 ? $" · target {angle:0.#}°" : ""));
-            if (r.GeodesicError > 1 || r.StarError > 1 || (midpoint && r.AsymptoticError > 1))
-                AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, angle > 0
-                    ? $"No AAG web with {angle:0.#}° crossings exists near this surface (a constant angle needs k1/k2 = −{Math.Tan(angle * Math.PI / 360):0.###}² everywhere): lower Proximity, raise Iterations, or set Angle 0."
-                    : "The surface carries no AAG web close to it: lower Proximity to let it change more, try the other Diagonal family, or start from a surface of revolution.");
+            Report(Mite.Core.Diagnostics.InputAdvice.Aag(r.GeodesicError, r.StarError, midpoint ? r.AsymptoticError : 0, r.Iterations, angle, web.Quads.Count));
             if (refine > 0 && midpoint)
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "Refine applies to node-to-node webs (Geodesics 0); the tri-hex web is left as chords.");
             else if (refine > 0)

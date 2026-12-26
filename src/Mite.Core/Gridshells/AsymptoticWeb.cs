@@ -140,6 +140,27 @@ public static class AsymptoticWeb
         /// <summary>Largest distance between a node and the image of another node under the symmetry (0 when none).</summary>
         public double SymmetryError { get; set; }
         public List<string> Notes { get; } = new List<string>();
+        /// <summary>
+        /// The curves through the seed that carry the nodes the web is built from:
+        /// the two asymptotic curves of a regular seed, the rays of a flat point.
+        /// Empty on a rotational web and when no curve leaves the seed.
+        /// <see cref="WebReach"/> measures how much of the surface they decide.
+        /// </summary>
+        public List<Vec3d[]> SeedCurves { get; } = new List<Vec3d[]>();
+        /// <summary>Per ray (counter-clockwise round the seed): its length from the seed and why it stopped.</summary>
+        public List<(double Length, TraceEnd End)> RayEnds { get; } = new List<(double, TraceEnd)>();
+        /// <summary>
+        /// How the traced curves other than the rays ended, two per open curve, by
+        /// <see cref="TraceEnd"/> (before the short tails are trimmed).
+        /// </summary>
+        public int[] CurveEnds { get; } = new int[TraceCensus.EndKinds];
+        /// <summary>Mesh vertex the web started from (−1 before a build).</summary>
+        public int SeedVertex { get; set; } = -1;
+        /// <summary>
+        /// True when no seed was given, the centre of the mesh had no asymptotic
+        /// directions and the nearest well conditioned saddle vertex was used.
+        /// </summary>
+        public bool SeedMoved { get; set; }
         /// <summary>Laths that start at a singular seed (the rays); diagonals break where they cross them.</summary>
         internal List<Vec3d[]> RayLaths { get; } = new List<Vec3d[]>();
     }
@@ -162,6 +183,7 @@ public static class AsymptoticWeb
         var seedHit = proj.ClosestPoint(mesh.Vertices[seed], seed);
         Vec3d P = seedHit.Point, nP = seedHit.SmoothNormal.Normalized();
         res.Seed = P;
+        res.SeedVertex = seed;
 
         // ---- symmetry -----------------------------------------------------
         double symTol = 0.3 * proj.AverageEdgeLength;
@@ -188,58 +210,12 @@ public static class AsymptoticWeb
                 if (IsRotationallySymmetric(proj, mesh, P, nP, n, symTol)) { order = n; break; }
 
         // ---- rays -----------------------------------------------------------
-        Vec3d e1 = AnyPerpendicular(nP), e2 = Vec3d.Cross(nP, e1);
-        var rays = new List<(double Angle, Vec3d Start, Vec3d Dir)>();
-        bool regular = exists[seed] && f1[seed].LengthSquared > 1e-20 && f2[seed].LengthSquared > 1e-20;
-        if (regular)
+        var rays = FindRays(proj, f1, f2, exists, seed, P, nP, h, out bool regular);
+        if (!regular)
         {
-            foreach (var d in new[] { f1[seed], -f1[seed], f2[seed], -f2[seed] })
-            {
-                var t = (d - Vec3d.Dot(d, nP) * nP).Normalized();
-                rays.Add((Math.Atan2(Vec3d.Dot(t, e2), Vec3d.Dot(t, e1)), P, t));
-            }
-        }
-        else
-        {
-            // flat point: the asymptotic rays are where the field points
-            // radially on a small circle around the seed
-            double r = Math.Max(3.0 * proj.AverageEdgeLength, 0.3 * h);
-            const int M = 720;
-            var score = new double[M];
-            var at = new (Vec3d P, Vec3d U, int V)[M];
-            int hint = seed;
-            for (int m = 0; m < M; m++)
-            {
-                double th = 2 * Math.PI * m / M;
-                var q = P + r * (Math.Cos(th) * e1 + Math.Sin(th) * e2);
-                var hq = proj.ClosestPoint(q, hint); hint = hq.NearestVertex;
-                var u = hq.Point - P; u = u - Vec3d.Dot(u, hq.SmoothNormal) * hq.SmoothNormal;
-                if (u.LengthSquared < 1e-24) continue;
-                u = u.Normalized();
-                var d = FieldTracer.SampleLineField(proj, hq, f1, f2, u);
-                double mag = d.Length;
-                score[m] = mag > 1e-9 ? Math.Abs(Vec3d.Dot(d / mag, u)) * Math.Min(1.0, mag) : 0.0;
-                at[m] = (hq.Point, u, hq.NearestVertex);
-            }
-            const int win = 24; // ±12°
-            for (int m = 0; m < M; m++)
-            {
-                if (score[m] < 0.9) continue;
-                bool isMax = true;
-                for (int k = -win; k <= win && isMax; k++)
-                {
-                    if (k == 0) continue;
-                    int j = ((m + k) % M + M) % M;
-                    if (score[j] > score[m] || (score[j] == score[m] && j < m)) isMax = false;
-                }
-                if (!isMax) continue;
-                double th = 2 * Math.PI * m / M;
-                rays.Add((th, at[m].P, at[m].U));
-            }
             res.Singular = true;
-            res.Notes.Add($"Seed at a flat point: {rays.Count} asymptotic rays leave it (a singular node of valence {rays.Count}).");
+            if (rays.Count >= 4) res.Notes.Add($"Seed at a flat point: {rays.Count} asymptotic rays leave it (a singular node of valence {rays.Count}).");
         }
-        rays.Sort((x, y) => x.Angle.CompareTo(y.Angle));
         int R = rays.Count;
         res.Rays = R;
         if (R < 4 && seedVertex < 0)
@@ -255,7 +231,12 @@ public static class AsymptoticWeb
                 double d = (mesh.Vertices[i] - centre).LengthSquared;
                 if (d < bestD) { bestD = d; alt = i; }
             }
-            if (alt >= 0 && alt != seed) return Build(mesh, curvature, alt, options);
+            if (alt >= 0 && alt != seed)
+            {
+                var moved = Build(mesh, curvature, alt, options);
+                moved.SeedMoved = true;
+                return moved;
+            }
         }
         if (R < 4 || R % 2 != 0)
         {
@@ -272,6 +253,7 @@ public static class AsymptoticWeb
 
         // ---- trace the fundamental rays and their transversals --------------
         var rayLines = new Vec3d[R][];
+        var rayEnds = new TraceEnd[R];
         var trans = new List<(int Ray, int Index, Vec3d[] Line)>();
         var progress = new ProgressScope(options.Progress, "web");
         int toTrace = order > 1 ? fund : R;
@@ -280,7 +262,7 @@ public static class AsymptoticWeb
         {
             if (options.ShouldCancel?.Invoke() == true) { cancelled = true; break; }
             progress.Report(0.9 * k / toTrace);
-            var ray = TraceRay(proj, f1, f2, exists, P, rays[k].Start, rays[k].Dir, seed, step, maxSteps, options);
+            var ray = TraceRay(proj, f1, f2, exists, P, rays[k].Start, rays[k].Dir, seed, step, maxSteps, options, out rayEnds[k]);
             ray = CurveFairing.SmoothOnSurface(proj, ray, options.SmoothingPasses);
             rayLines[k] = ray;
             int i = 1;
@@ -290,7 +272,8 @@ public static class AsymptoticWeb
                 var cand = Transversal(proj, hx, f1, f2, t);
                 if (cand.LengthSquared < 1e-20) { i++; continue; }
                 var line = FieldTracer.TraceBoth(proj, hx.Point, hx.NearestVertex, f1, f2, exists, step, maxSteps, null,
-                    options.MinFieldMagnitude, cand);
+                    out _, out _, out var startEnd, out var endEnd, options.MinFieldMagnitude, cand);
+                CountEnds(res, startEnd, endEnd, order);
                 if (line.Length >= 2) trans.Add((k, i, CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses)));
                 i++;
             }
@@ -302,7 +285,11 @@ public static class AsymptoticWeb
             {
                 double ang = 2 * Math.PI * m / order;
                 for (int k = 0; k < fund; k++)
-                    if (rayLines[k] != null) rayLines[k + m * fund] = RotateOnto(proj, rayLines[k], P, nP, ang);
+                    if (rayLines[k] != null)
+                    {
+                        rayLines[k + m * fund] = RotateOnto(proj, rayLines[k], P, nP, ang);
+                        rayEnds[k + m * fund] = rayEnds[k];
+                    }
                 for (int q = 0; q < nFund; q++)
                     trans.Add((trans[q].Ray + m * fund, trans[q].Index, RotateOnto(proj, trans[q].Line, P, nP, ang)));
             }
@@ -313,7 +300,7 @@ public static class AsymptoticWeb
             {
                 if (options.ShouldCancel?.Invoke() == true) { cancelled = true; break; }
                 progress.Report(0.9 * k / toTrace);
-                var ray = TraceRay(proj, f1, f2, exists, P, rays[k].Start, rays[k].Dir, seed, step, maxSteps, options);
+                var ray = TraceRay(proj, f1, f2, exists, P, rays[k].Start, rays[k].Dir, seed, step, maxSteps, options, out rayEnds[k]);
                 ray = CurveFairing.SmoothOnSurface(proj, ray, options.SmoothingPasses);
                 rayLines[k] = ray;
                 int i = 1;
@@ -323,7 +310,8 @@ public static class AsymptoticWeb
                     var cand = Transversal(proj, hx, f1, f2, t);
                     if (cand.LengthSquared < 1e-20) { i++; continue; }
                     var line = FieldTracer.TraceBoth(proj, hx.Point, hx.NearestVertex, f1, f2, exists, step, maxSteps, null,
-                        options.MinFieldMagnitude, cand);
+                        out _, out _, out var startEnd, out var endEnd, options.MinFieldMagnitude, cand);
+                    CountEnds(res, startEnd, endEnd, order);
                     if (line.Length >= 2) trans.Add((k, i, CurveFairing.SmoothOnSurface(proj, line, options.SmoothingPasses)));
                     i++;
                 }
@@ -353,6 +341,9 @@ public static class AsymptoticWeb
                     res.RayLaths.Add(rayLines[k]);
                 }
         }
+        res.SeedCurves.AddRange(!res.Singular && R == 4 ? res.A.Concat(res.B) : res.RayLaths);
+        for (int k = 0; k < R; k++)
+            if (rayLines[k] != null) res.RayEnds.Add((rayLines[k].Length > 1 ? ArcBetween(rayLines[k], 0, rayLines[k].Length - 1) : 0.0, rayEnds[k]));
         foreach (var (k, _, line) in trans) (k % 2 == 0 ? res.B : res.A).Add(line);
 
         progress.Report(0.9);
@@ -797,12 +788,80 @@ public static class AsymptoticWeb
 
     // ---- helpers ---------------------------------------------------------------
 
-    private static Vec3d[] TraceRay(MeshProjection proj, Vec3d[] f1, Vec3d[] f2, bool[] exists, Vec3d P, Vec3d start, Vec3d dir,
-        int seed, double step, int maxSteps, Options options)
+    /// <summary>
+    /// The asymptotic rays leaving a vertex, sorted counter-clockwise: the four
+    /// halves of the two asymptotic curves where K &lt; 0 (<paramref name="regular"/>),
+    /// else the directions in which the field points radially on a small circle
+    /// round a flat point. Fewer than four: no web starts there.
+    /// </summary>
+    internal static List<(double Angle, Vec3d Start, Vec3d Dir)> FindRays(MeshProjection proj, Vec3d[] f1, Vec3d[] f2, bool[] exists,
+        int seed, Vec3d P, Vec3d nP, double h, out bool regular)
+    {
+        Vec3d e1 = AnyPerpendicular(nP), e2 = Vec3d.Cross(nP, e1);
+        var rays = new List<(double Angle, Vec3d Start, Vec3d Dir)>();
+        regular = exists[seed] && f1[seed].LengthSquared > 1e-20 && f2[seed].LengthSquared > 1e-20;
+        if (regular)
+        {
+            foreach (var d in new[] { f1[seed], -f1[seed], f2[seed], -f2[seed] })
+            {
+                var t = (d - Vec3d.Dot(d, nP) * nP).Normalized();
+                rays.Add((Math.Atan2(Vec3d.Dot(t, e2), Vec3d.Dot(t, e1)), P, t));
+            }
+        }
+        else
+        {
+            // flat point: the asymptotic rays are where the field points
+            // radially on a small circle around the seed
+            double r = Math.Max(3.0 * proj.AverageEdgeLength, 0.3 * h);
+            const int M = 720;
+            var score = new double[M];
+            var at = new (Vec3d P, Vec3d U, int V)[M];
+            int hint = seed;
+            for (int m = 0; m < M; m++)
+            {
+                double th = 2 * Math.PI * m / M;
+                var q = P + r * (Math.Cos(th) * e1 + Math.Sin(th) * e2);
+                var hq = proj.ClosestPoint(q, hint); hint = hq.NearestVertex;
+                var u = hq.Point - P; u = u - Vec3d.Dot(u, hq.SmoothNormal) * hq.SmoothNormal;
+                if (u.LengthSquared < 1e-24) continue;
+                u = u.Normalized();
+                var d = FieldTracer.SampleLineField(proj, hq, f1, f2, u);
+                double mag = d.Length;
+                score[m] = mag > 1e-9 ? Math.Abs(Vec3d.Dot(d / mag, u)) * Math.Min(1.0, mag) : 0.0;
+                at[m] = (hq.Point, u, hq.NearestVertex);
+            }
+            const int win = 24; // ±12°
+            for (int m = 0; m < M; m++)
+            {
+                if (score[m] < 0.9) continue;
+                bool isMax = true;
+                for (int k = -win; k <= win && isMax; k++)
+                {
+                    if (k == 0) continue;
+                    int j = ((m + k) % M + M) % M;
+                    if (score[j] > score[m] || (score[j] == score[m] && j < m)) isMax = false;
+                }
+                if (!isMax) continue;
+                double th = 2 * Math.PI * m / M;
+                rays.Add((th, at[m].P, at[m].U));
+            }
+        }
+        rays.Sort((x, y) => x.Angle.CompareTo(y.Angle));
+        return rays;
+    }
+
+    private static void CountEnds(Result res, TraceEnd start, TraceEnd end, int copies)
+    {
+        res.CurveEnds[(int)end] += copies;
+        if (end != TraceEnd.Closed) res.CurveEnds[(int)start] += copies;
+    }
+
+    internal static Vec3d[] TraceRay(MeshProjection proj, Vec3d[] f1, Vec3d[] f2, bool[] exists, Vec3d P, Vec3d start, Vec3d dir,
+        int seed, double step, int maxSteps, Options options, out TraceEnd end)
     {
         var hs = proj.ClosestPoint(start, proj.NearestVertexGlobal(start));
         var fwd = FieldTracer.Trace(proj, hs.Point, hs.NearestVertex, f1, f2, exists, step, maxSteps, false, null, out _,
-            options.MinFieldMagnitude, dir);
+            out _, out end, options.MinFieldMagnitude, dir);
         var pts = new List<Vec3d>();
         double r = (start - P).Length;
         if (r > 1e-12)

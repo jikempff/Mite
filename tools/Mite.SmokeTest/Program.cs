@@ -182,6 +182,18 @@ internal static class Tests
             c => SetInputs(c, (0, saddle.DuplicateMesh()), (2, 0.25), (4, true), (8, 1)),
             c => Expect(CurveCount(c, 2) >= 3 && MeshOut(c, 6) != null && MeshOut(c, 6)!.Faces.Count == 4 * (MeshOut(c, 4)?.Faces.Count ?? -1),
                 $"refined: G={CurveCount(c, 2)}, fine quads={MeshOut(c, 6)?.Faces.Count ?? 0}, web quads={MeshOut(c, 4)?.Faces.Count ?? 0}"));
+
+        // a Spacing longer than the curves through the seed: no cells, and the warning names one that works
+        TestComponent("Asymptotic Web (no cells)",
+            new Mite.Grasshopper.Components.AsymptoticWebComponent(),
+            c => SetInputs(c, (0, saddle.DuplicateMesh()), (2, 100.0), (4, true)),
+            c =>
+            {
+                var warnings = c.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Warning);
+                var remarks = c.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Remark);
+                return Expect(warnings.Any(w => w.Contains("no cells") && w.Contains("Lower Spacing to")), "warning names the Spacing: " + string.Join(" | ", warnings))
+                    && Expect(remarks.Any(r => r.Contains("AAG was skipped")), "AAG skipped: " + string.Join(" | ", remarks));
+            });
         // AGG Web: the exact cylinder web (helices at ±50°, the rulings as diagonals) on a
         // cylinder mesh must come out as it went in — both errors near zero
         TestComponent("AGG Web (cylinder web)",
