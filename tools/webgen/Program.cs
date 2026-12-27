@@ -1423,6 +1423,21 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
     };
 }
 
+// ---------- AAG schedule: 64 iterations against 16 (the solve used to end in its fair phase) ----------
+{
+    var rows = new List<object>();
+    foreach (var (name, p1, p2, sp) in new[] { ("catenoid", 1.0, 1.2, 0.3), ("crpc", 1.0 / 3.0, 1.2, 0.3), ("hyperboloid", 0.0, 0.0, 0.0), ("annulus", 0.0, 0.0, 0.0), ("enneper3", 3.0, 0.9, 0.0) })
+    {
+        var m = AnalyticShapes.Build(name, p1, p2, 0, 48).ToTriangulated();
+        var w = AsymptoticWeb.Build(m, PrincipalCurvature.Compute(m, 2), -1, new AsymptoticWeb.Options { Spacing = sp });
+        var r16 = AagWeb.Optimize(m, w, new AagWeb.Options { Iterations = 16 });
+        var r64 = AagWeb.Optimize(m, w, new AagWeb.Options { Iterations = 64 });
+        rows.Add(new { name, star16 = r16.StarError, geo16 = r16.GeodesicError, star64 = r64.StarError, geo64 = r64.GeodesicError, it = r64.Iterations, settled = r64.Settled,
+            apart = r16.Nodes.Zip(r64.Nodes, (p, q) => (p - q).Length).Max() / w.Spacing });
+    }
+    numbers["aagSchedule"] = rows;
+}
+
 // ---------- Holes: annulus typologies (inner borders, loops around the hole, straight geodesic laths at contacts) ----------
 {
     double rin = 0.4, rout = 1.2, kk = 0.5;

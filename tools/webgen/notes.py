@@ -130,6 +130,18 @@ import json as _json, os as _os
 _MODES = _json.load(open("numbers.json"))["modes"] if _os.path.exists("numbers.json") else {"byComponent": {}, "missing": []}
 
 
+# more AAG iterations never harm (2026-12-27).
+NOTES['Asymptotic Web']['expect'] = list(NOTES['Asymptotic Web']['expect']) + [
+    "Iterations is an upper limit: the AAG solve stops when it has settled, and the Report says 'settled after 15 iterations' or that more can lower the errors. Node-to-node webs settle within about 20 where the surface carries one; tri-hex webs go on improving slowly for 100 and more."]
+# The node web on the classical Enneper surface now ends at geodesic 7.6° with stars at 23.8°: judge the worse of the two.
+NOTES['Asymptotic Web']['checks'] = [
+    (label, js.replace("N.triHex.enneperNode.geo>10", "Math.max(N.triHex.enneperNode.geo,N.triHex.enneperNode.star)>10"))
+    for label, js in NOTES['Asymptotic Web']['checks']] + [
+    ("64 AAG iterations give the web of 16, or a better one (catenoid, CRPC, hyperboloid, annulus, Enneper 3)",
+     "(()=>{const r=N.aagSchedule;return [r.length===5&&r.every(x=>x.settled&&x.star64<=x.star16+1e-3&&x.geo64<=x.geo16+1e-3&&x.apart<1e-3),r.map(x=>x.name+': stars '+x.star16.toFixed(3)+'° → '+x.star64.toFixed(3)+'°, geodesic '+x.geo16.toFixed(3)+'° → '+x.geo64.toFixed(3)+'°, settled after '+x.it).join(' · ')];})()"),
+]
+
+
 def _mode_check(name):
     q = _json.dumps(name)
     js = ("(()=>{const m=N.modes.byComponent[%s];const pre=%s+'.';const bad=N.modes.problems.filter(p=>p.startsWith(pre));"

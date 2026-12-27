@@ -188,7 +188,7 @@
     "name": "Iterations",
     "nick": "It",
     "type": "Integer",
-    "desc": "AAG optimisation iterations",
+    "desc": "AAG: the most optimisation iterations; the solve stops when it has settled (the Report says so), so a high number does no harm",
     "access": "item",
     "default": "16"
    },
