@@ -1,12 +1,12 @@
 # Food4Rhino listing — Mite 1.8.0
 
-Paste-ready copy for https://www.food4rhino.com/en/app/mite-curvature-form-finding-and-gridshell-nets-grasshopper
-(edit form; the address follows the title since 1.5.1 — the old /en/app/mite still shows the 1.3.2 page). Images
+Paste-ready copy for https://www.food4rhino.com/en/app/mite
+(edit form; the address follows the title: keep the title "Mite", or the links to the page break). Images
 to upload are listed at the end; the package itself goes up with
 `yak push dist/mite-1.8.0-rh8_0-any.yak`, which also sets the package icon (1.7.0 is on the server; 1.8.0 adds the nonlinear load path, the drivers' force, GGG webs, press and deployment as one motion, Schoen's Batwing, and messages that say why a net is empty or how much a seed reaches).
 
 ## Title
-Mite — curvature, form finding and gridshell nets for Grasshopper
+Mite
 
 ## Short description (one line)
 Mesh curvature analysis, form finding, asymptotic / geodesic / Chebyshev nets, lath buildability and fabrication — open source, pure .NET, with a browser twin at kempffsele.me/mite.
