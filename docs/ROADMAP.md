@@ -854,6 +854,12 @@ remains the self-test review page.
       only place that draws the net, the pieces, the structure or the motion;
       it takes the others off, so the legend belongs to the colours on screen.
       A switch over the model brings a computed result back.
+- [x] App: keyboard, screen reader and contrast — 2026-12-27. `js/a11y.js`:
+      radio groups with one tab stop whose arrows move the focus only (a
+      choice may trace for a second), the shape list as a listbox, the keys of
+      the model (`Viewer.turn / pan / zoom`). An axe-core audit of the light
+      phone page with every result open went from 78 findings to 0. Open: the
+      seed, the loft points and picked supports still need a pointer.
 - [x] App: exports at true size — 2026-12-26. `js/export.js`: patterns 1 : 1
       in mm for every lath (they were in model units), curves as DXF R12 3D
       polylines per family layer, 3D files in metres (the visitor's own mesh

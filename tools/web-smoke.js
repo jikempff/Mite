@@ -24,6 +24,7 @@
 //  15. One result at a time on the model (pieces, structure, motion), the legend matching the colours, and the switch between them.
 //  16. Results follow the section, span and loads: solved again at once when quick, else marked out of date and no kit to download.
 //  17. Exports: DXF, OBJ and patterns at true size, what the model shows, the picture with its colour bar.
+//  18. Without a mouse: names, chip groups and shape list by key, the model turned and its laths picked by key, text contrast.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -672,6 +673,62 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   await xs.click('#nets [data-net=none]');
   check(await xs.evaluate(() => ['dl-curves', 'dl-dxf', 'dl-pattern'].every((id) => document.getElementById(id).disabled) && !document.getElementById('dl-mesh').disabled), 'without a net there are no curves or patterns to save');
   await xs.close();
+  }
+
+  // 18. without a mouse: names for every control, chip groups and the shape list by arrow key, the model turned and its laths picked by key, and text that can be read
+  {
+  const kb = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  kb.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => kb.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  const press = async (...keys) => { for (const k of keys) await kb.keyboard.press(k); };
+  const focus = () => kb.evaluate(() => { const e = document.activeElement; return e.id || e.dataset.net || e.dataset.shape || e.textContent; });
+  await kb.goto(`${base}/index.html?v=${Date.now()}#spacing=8`); await idle();
+
+  const unnamed = await kb.evaluate(() => [...document.querySelectorAll('input:not([type=file]), select, button, canvas, [role=radiogroup]')].filter((e) => !(e.getAttribute('aria-label') || e.labels?.length || (e.tagName === 'BUTTON' && e.textContent.trim()))).map((e) => e.id || e.outerHTML.slice(0, 60)));
+  check(unnamed.length === 0, `every control and drawing has a name (${unnamed.join(', ') || 'none without'})`);
+  const thin = [];
+  for (const theme of ['light', 'dark']) {
+    thin.push(...await kb.evaluate((t) => {
+      const css = getComputedStyle(document.documentElement), lum = (n) => { const h = css.getPropertyValue(n).trim(); const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const out = [];
+      for (const ink of ['--ink', '--muted-text', '--faint-text', '--ok-text', '--warn-text']) for (const paper of ['--bg', '--surface']) { const a = lum(ink), b = lum(paper), c = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (!(c >= 4.5)) out.push(`${t} ${ink} on ${paper} ${c.toFixed(2)}`); }
+      return out;
+    }, theme));
+    await kb.click('#theme');
+  }
+  // the palette's own greys, red and green are for lines, marks and fills: no rule colours text with them
+  thin.push(...await kb.evaluate(() => {
+    const out = [], walk = (rules) => { for (const r of rules) { if (r.style && /var\(--(muted|faint|ok|warn)\)/.test(r.style.getPropertyValue('color'))) out.push(r.selectorText); if (r.cssRules) walk(r.cssRules); } };
+    for (const s of document.styleSheets) walk(s.cssRules);
+    return out;
+  }));
+  check(thin.length === 0, `text stands out 4.5 : 1 or more in both themes (${thin.join(', ') || 'all'})`);
+
+  const radios = () => kb.$$eval('#nets [role=radio]', (b) => ({ checked: b.filter((x) => x.getAttribute('aria-checked') === 'true').map((x) => x.dataset.net).join(), stops: b.filter((x) => x.tabIndex === 0).map((x) => x.dataset.net).join() }));
+  const n0 = await radios(); await kb.focus('#nets [data-net=asymptotic]'); await press('ArrowRight', 'ArrowRight');
+  const at = await focus(), n1 = await radios(); await press('Space'); await idle(); const n2 = await radios();
+  check(n0.checked === 'asymptotic' && n0.stops === 'asymptotic' && at === 'geodesic' && n1.checked === 'asymptotic' && n2.checked === 'geodesic' && n2.stops === 'geodesic' && await kb.evaluate(() => window.__mite.net === 'geodesic'), `the net chips are one stop: the arrows pass over them, Space chooses (${n0.checked} → ${n2.checked})`);
+
+  await kb.focus('#shape-current'); await press('Enter'); const s0 = await focus(); await press('ArrowDown'); const s1 = await focus(); await press('Escape'); const s2 = await focus();
+  await press('Enter', 'ArrowDown', 'Enter'); await idle();
+  check(s0 === 'saddle' && s1 !== 'saddle' && s2 === 'shape-current' && await focus() === 'shape-current' && await kb.evaluate((k) => window.__mite.shape === k, s1), `the shape list opens at the shape in use and is chosen from by key (${s0} → ${s1})`);
+  await kb.focus('#sections [data-to=structure-block]'); await press('Enter', 'Tab');
+  check(await focus() === 'supports', 'after a section is opened by key, Tab goes to its first control');
+
+  await kb.goto(`${base}/index.html?v=${Date.now()}#spacing=8`); await idle(); await kb.focus('#gl');
+  const cam = () => kb.evaluate(() => window.__mite.viewer.getCamera());
+  const eye = (c) => { const o = [0, 1, 2].map((i) => c[i] - c[i + 3]), r = Math.hypot(...o); return { az: Math.atan2(o[1], o[0]) * 180 / Math.PI, up: Math.asin(o[2] / r) * 180 / Math.PI, r, at: c.slice(3) }; };
+  const e0 = eye(await cam()); await press('ArrowRight'); const e1 = eye(await cam()); await press('ArrowUp'); const e2 = eye(await cam()); await press('+'); const e3 = eye(await cam()); await press('Shift+ArrowRight'); const e4 = eye(await cam());
+  const near = (a, b) => Math.abs(a - b) < 0.1;
+  check(near(e1.az - e0.az, 10) && near(e2.up - e1.up, 10) && near(e1.r, e0.r) && near(e3.r / e2.r, 1 / 1.15) && Math.hypot(...e4.at.map((x, i) => x - e3.at[i])) > 0.1 * 0.3, `the arrows turn the model by 10°, + comes closer, shift moves it (azimuth ${e0.az.toFixed(0)}° → ${e1.az.toFixed(0)}°, height ${e1.up.toFixed(0)}° → ${e2.up.toFixed(0)}°)`);
+  await press('Home'); const e5 = eye(await cam()); check(near(e5.az, e0.az) && near(e5.r, e0.r), 'Home fits it again');
+  const lath = () => kb.evaluate(() => ({ of: window.__mite.selected && window.__mite.selected.family + window.__mite.selected.index, said: document.getElementById('said').textContent }));
+  await press('n'); const l0 = await lath(); await press('n'); const l1 = await lath(); await press('p', 'p'); const l2 = await lath(); await press('Escape'); const l3 = await lath();
+  check(l0.of === 'A0' && l1.of === 'A1' && /^B\d+$/.test(l2.of) && l3.of === null && /family A #1 · length \d+\.\d\d m/.test(l1.said), `n and p step through the laths and say which (${l0.of}, ${l1.of}, back to ${l2.of}; "${l1.said}")`);
+  await kb.click('#frame'); await idle();
+  const says = await kb.evaluate(() => [document.getElementById('gl').getAttribute('aria-label'), document.getElementById('model-says').textContent]);
+  check(/^3D model: .*laths of .*structure .*peak \d/.test(says[0]) && says[0].endsWith(says[1]), `the model says what it shows ("${says[1]}")`);
+  await kb.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));

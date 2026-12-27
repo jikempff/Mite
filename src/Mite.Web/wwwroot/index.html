@@ -22,7 +22,7 @@
 <header class="top">
   <a class="brand" href="../" title="kempff/seleme">kempff/seleme</a>
   <span class="sep">/</span>
-  <img class="mark" src="icons/Mite_Tab.png" alt="" width="20" height="20"><span class="title">mite <em>interactive</em></span>
+  <img class="mark" src="icons/Mite_Tab.png" alt="" width="20" height="20"><h1 class="title">mite <em>interactive</em></h1>
   <span id="version" class="pill">loading…</span>
   <nav class="links">
     <a href="https://www.food4rhino.com/en/app/mite-curvature-form-finding-and-gridshell-nets-grasshopper" target="_blank" rel="noopener">Grasshopper plugin</a>
@@ -34,13 +34,14 @@
 
 <main class="app">
   <section class="stage" id="stage">
-    <canvas id="gl"></canvas>
+    <canvas id="gl" tabindex="0" role="application" aria-roledescription="3D model" aria-label="3D model" aria-describedby="keys"></canvas>
     <div class="hud hud-tl" id="hud-shape"></div>
     <div class="hud hud-hover" id="hud-hover"></div>
     <div class="hud hud-bl">
       <div id="legend" class="legend hidden"><span id="legend-min"></span><i id="legend-bar"></i><span id="legend-max"></span><b id="legend-title"></b></div>
       <div id="ulegend" class="legend hidden"><span>0</span><i id="ulegend-bar"></i><span>1.3+</span><b><span id="ulegend-title">lath utilization · 1 = limit</span><span id="ulegend-old" class="hidden"> · out of date</span></b></div>
       <div id="clegend" class="legend hidden"><span id="clegend-min">45°</span><i id="clegend-bar"></i><span id="clegend-max">135°</span><b id="clegend-title">shear angle · 90° = square cell · black = locked</b></div>
+      <div class="hint keys" id="keys">arrows turn · shift + arrows move · + and − zoom · home fits · n and p step through the laths · esc lets go</div>
       <div class="hint touch">one finger orbits · two fingers pan and zoom · tap a curve · press and hold the surface to move the seed</div>
       <div class="hint mouse">drag orbit · right-drag pan · scroll zoom · hover / click a curve · shift-click the surface to move the seed · drag the green knob to turn the seed direction</div>
     </div>
@@ -48,9 +49,10 @@
     <div id="shown" class="shown hidden" role="group" aria-label="Shown on the model"></div>
     <div class="steps" role="group" aria-label="Undo and redo"><button id="undo" disabled aria-label="Undo"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7"/></svg></button><button id="redo" disabled aria-label="Redo"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13.5 6.5H6a3.5 3.5 0 0 0 0 7h3"/></svg></button></div>
     <div id="said" class="said" role="status"></div>
+    <div id="model-says" class="unseen" role="status"></div>
     <div class="cam"><button data-view="iso" title="Isometric (f)">iso</button><button data-view="top" title="Top">top</button><button data-view="front" title="Front">front</button><button data-view="side" title="Side">side</button></div>
     <div id="drop" class="drop hidden">Drop an .obj / .stl / .ply</div>
-    <div id="busy" class="busy hidden"><span></span><em id="busy-text">computing…</em><button id="cancel" class="ghost small" title="Stop and restart the kernel">stop</button></div>
+    <div id="busy" class="busy hidden"><span></span><em id="busy-text" role="status">computing…</em><button id="cancel" class="ghost small" title="Stop and restart the kernel">stop</button></div>
     <div id="boot" class="boot"><div class="boot-card"><h1>Mite</h1><p>Loading the geometry kernel (≈2 MB, once)…</p><div class="bar"><i id="boot-bar"></i></div><small id="boot-text"></small></div></div>
   </section>
 
@@ -71,7 +73,7 @@
 
     <section class="block" id="analysis-block">
       <h2>Analysis <small>per vertex</small></h2>
-      <div class="chips" id="modes" role="radiogroup">
+      <div class="chips" id="modes" role="radiogroup" aria-label="Analysis">
         <button data-mode="shaded" class="on">Shaded</button>
         <button data-mode="K" title="Grasshopper: Gaussian Curvature">Gaussian K</button>
         <button data-mode="H" title="Grasshopper: Mean Curvature">Mean H</button>
@@ -95,7 +97,7 @@
 
     <section class="block" id="net-block">
       <h2>Net <small>curve families</small></h2>
-      <div class="chips" id="nets" role="radiogroup">
+      <div class="chips" id="nets" role="radiogroup" aria-label="Net">
         <button data-net="none" class="on">None</button>
         <button data-net="asymptotic" title="Grasshopper: Asymptotic Net">Asymptotic</button>
         <button data-net="conjugate" title="Grasshopper: Conjugate Net">Curvature lines</button>
@@ -109,7 +111,7 @@
       <div class="gh" id="gh-net" title="The plugin component behind the active net"><img src="icons/AsymptoticNet.png" alt=""><span></span></div>
       <div id="net-params">
         <div class="row" data-for="asymptotic conjugate geodesic geodesicBoth streamMax streamMin"><label>layout</label>
-          <div class="chips small" id="layouts" role="radiogroup">
+          <div class="chips small" id="layouts" role="radiogroup" aria-label="Layout">
             <button data-layout="3" class="on" data-only="asymptotic" title="Schling: nodes placed every spacing along the two asymptotic curves through the seed; every other node is the crossing of the curves through them. A quad net — no stubs, no T-junctions — that carries the surface's symmetry (flat points become singular nodes, surfaces of revolution a rotational web)">symmetric web</button>
             <button data-layout="1" title="Grasshopper: Layout = 1 — seeds every Spacing along the border; every curve runs border to border, none stops on a neighbour">web · border</button>
             <button data-layout="2" title="Grasshopper: Layout = 2 — seeds every Spacing along the crossing curve through the seed; every curve runs border to border">web · seed cross</button>
@@ -159,8 +161,8 @@
       <div id="end-legend" class="legend hidden"></div>
       <p id="net-warn" class="warn hidden"></p>
       <div id="quality" class="quality hidden">
-        <div class="q"><div class="q-h">strip width <span id="q-width-txt"></span></div><canvas id="q-width" class="mini"></canvas><div class="caption">distance to the neighbouring curve, 0 … 2 × spacing</div></div>
-        <div class="q"><div class="q-h">crossing angle <span id="q-angle-txt"></span></div><canvas id="q-angle" class="mini"></canvas><div class="caption">0 … 90°, 10° bins</div></div>
+        <div class="q"><div class="q-h">strip width <span id="q-width-txt"></span></div><canvas id="q-width" role="img" aria-label="Histogram of the strip width" class="mini"></canvas><div class="caption">distance to the neighbouring curve, 0 … 2 × spacing</div></div>
+        <div class="q"><div class="q-h">crossing angle <span id="q-angle-txt"></span></div><canvas id="q-angle" role="img" aria-label="Histogram of the crossing angle" class="mini"></canvas><div class="caption">0 … 90°, 10° bins</div></div>
         <div class="q"><div class="q-h">ends</div><div id="q-ends" class="ends"></div></div>
         <div class="q"><div class="q-h">buildable laths <span id="q-build-txt"></span></div><div id="q-build" class="buildbar"></div><div class="caption">with the section in the Lath block; colour all laths to see which</div></div>
       </div>
@@ -185,9 +187,9 @@
       <div id="lath-result" class="hidden">
         <p class="note">Selected lath (click a curve):</p>
         <p id="lath-stats" class="stats"></p>
-        <canvas id="plot" class="plot" height="150"></canvas>
+        <canvas id="plot" role="img" aria-label="Curvatures and utilization along the selected lath" class="plot" height="150"></canvas>
         <div class="caption">kn out of surface · kg in surface · tg twist · bar = utilization along the lath</div>
-        <canvas id="unroll" class="plot" height="90"></canvas>
+        <canvas id="unroll" role="img" aria-label="Unrolled cutting pattern of the selected lath" class="plot" height="90"></canvas>
         <div class="caption">unrolled cutting pattern (exact per triangle)</div>
       </div>
     </section>
@@ -209,7 +211,7 @@
       <p id="pieces-old" class="stale" role="status"></p>
       <div id="pieces-result" class="hidden">
         <p id="pieces-stats" class="stats"></p>
-        <div class="q"><div class="q-h">boards <span id="pieces-boards-txt"></span></div><canvas id="pieces-boards" class="boards"></canvas><div class="caption">one row per stock board, pieces in their family colour, kerfs black, offcut grey · first-fit decreasing (Johnson 1973; within 11/9 of the optimum, Dósa 2007)</div></div>
+        <div class="q"><div class="q-h">boards <span id="pieces-boards-txt"></span></div><canvas id="pieces-boards" role="img" aria-label="The pieces on their stock boards" class="boards"></canvas><div class="caption">one row per stock board, pieces in their family colour, kerfs black, offcut grey · first-fit decreasing (Johnson 1973; within 11/9 of the optimum, Dósa 2007)</div></div>
         <div id="pieces-legend" class="legend"></div>
       </div>
       <p class="note">Every lath is cut into pieces no longer than the stock, the cuts kept the margin away from the joints (a splice on a joint is a joint with no timber left); the pieces of the whole net are then cut from boards. At 1 : 1 the stock is the timber you buy; the material figure is what ends up in the laths.</p>
@@ -229,7 +231,7 @@
         <div class="row slider"><label for="area">area load <span class="unit">kN/m²</span></label><input id="area" type="range" min="0" max="5" step="0.05" value="0.5"><output for="area">0.5</output></div>
         <div class="row slider"><label for="load">line load <span class="unit">kN/m</span></label><input id="load" type="range" min="0" max="5" step="0.05" value="0"><output for="load">0</output></div>
       </div>
-      <div class="row"><button id="frame" class="btn" title="Grasshopper: Gridshell Analysis">Analyse</button><label class="chk"><input id="deformed" type="checkbox" checked> show deformed ×</label><input id="defscale" type="number" min="1" max="1000" value="20" class="num"></div>
+      <div class="row"><button id="frame" class="btn" title="Grasshopper: Gridshell Analysis">Analyse</button><label class="chk"><input id="deformed" type="checkbox" checked> show deformed ×</label><input id="defscale" aria-label="scale of the deformation" type="number" min="1" max="1000" value="20" class="num"></div>
       <p class="note">Laths become beams with the section above (E = 11 GPa, allowable 20 MPa, von Mises with torsion), every crossing a node — rigid, or a bolt that lets the laths turn about the normal. The span in the Shape block sets the metres.</p>
       <p id="structure-old" class="stale" role="status"></p>
       <p id="frame-stats" class="stats"></p>
@@ -238,7 +240,7 @@
     <section class="block" id="kinetics-block">
       <h2>Kinetics <small>the net as a scissor mechanism</small></h2>
       <div class="gh"><img src="icons/NetKinetics.png" alt="" title="Net Kinetics"><span>Grasshopper <b>Net Kinetics</b></span></div>
-      <div class="chips small" id="drives" role="radiogroup">
+      <div class="chips small" id="drives" role="radiogroup" aria-label="Drive">
         <button data-drive="flatten" class="on" title="The seed is held and every lath end slides on a plane that sinks (or rises) onto the seed's tangent plane: the net folds flat the way it would be assembled — a 3-fold Enneper web closes into a hexagon. Read the fold backwards for the deployment">press flat</button>
         <button data-drive="scissor" title="The laths through the seed turn about its normal — family A one way, B the other — like opening scissors; everything else follows the joints">scissor at the seed</button>
         <button data-drive="lift" title="The seed node rises; lath ends slide on their ground planes">lift the seed</button>
@@ -262,7 +264,7 @@
           <button data-kc="off" title="Family colours">family</button>
         </div></div>
         <p id="kin-stats" class="stats"></p>
-        <canvas id="kin-plot" class="plot" height="110"></canvas>
+        <canvas id="kin-plot" role="img" aria-label="Strain and energy along the fold" class="plot" height="110"></canvas>
         <div class="caption" id="kin-caption">along the fold — line: peak strain utilization (dashed: the limit 1); shaded: strain energy Π split into bending (A colour) and twist (B colour) on one scale; dot: natural state (least Π)</div>
       </div>
       <p id="kin-note" class="note">Hinges keep the joint spacing and stay normal to the laths; the laths keep their rest bend as far as the stiffness asks (Schikore et al. 2020; Wan, Crolla &amp; Schling 2025). <b>Press flat</b> at amplitude 1 lays the net on the seed's tangent plane: the 3-fold Enneper web folds into a hexagon — the laths bend in the plane around the six rays and the scissors close towards the rim. Scrub the fold back from 1 to 0 to watch the flat grid deploy. <b>Deploy from flat</b> runs the erection itself: pressed flat, kicked out of the flat bifurcation along the softest mode, every scissor opened to its design angle on a table (Schling &amp; Schikore 2022 on how the singularities limit this; Wan, Man, Crolla &amp; Schling 2025 erected their canopy from the flat state by cable actuation) — a few seconds on a coarse net, the percentage runs in the status line.</p>
@@ -280,7 +282,7 @@
       <div class="row"><label for="khub" title="Where three or more laths end at one node (the flat point of a 3-fold Enneper web): a common pin hole, or a laser-cut plate with a radial slot per strip">hub</label><select id="khub"><option value="0">pin hole on every strip</option><option value="1">one hub plate (inner edge)</option><option value="2" selected>two hub plates, bolted</option></select></div>
       <div class="row"><label for="kjoint">joints</label><select id="kjoint"><option value="0" title="slots for upright laths, pins for flat ones">automatic</option><option value="1" title="the strips slot into each other and turn about the normal">halving slots</option><option value="2">pin holes</option></select></div>
       <div class="grid2">
-        <div class="row slider"><label for="ksheetw">laser bed <span class="unit">mm</span></label><input id="ksheetw" class="num" type="number" min="100" max="5000" step="10" value="1000"><span class="unit">×</span><input id="ksheeth" class="num" type="number" min="100" max="5000" step="10" value="600"></div>
+        <div class="row slider"><label for="ksheetw">laser bed <span class="unit">mm</span></label><input id="ksheetw" class="num" type="number" min="100" max="5000" step="10" value="1000"><span class="unit">×</span><input id="ksheeth" aria-label="laser bed, second side" class="num" type="number" min="100" max="5000" step="10" value="600"></div>
         <div class="row slider"><label for="kclear">clearance <span class="unit">mm</span></label><input id="kclear" type="range" min="0" max="2" step="0.05" value="0.2"><output for="kclear">0.2</output></div>
       </div>
       <div class="row"><label class="chk" title="A strip longer than the bed lies along its diagonal when it fits there; otherwise it is split into pieces lapped between two joints, with two pin holes per lap. Off: such strips go on a drawing of their own, for a longer bed."><input id="ksplit" type="checkbox" checked> split long strips with a lap (Splice) when the diagonal is too short</label></div>

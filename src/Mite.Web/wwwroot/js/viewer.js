@@ -415,6 +415,28 @@ export class Viewer {
     this.controls.update();
   }
 
+  /** Turns the view about its target by `az` around the vertical and `up` towards the top, in radians. */
+  turn(az, up) {
+    const o = this.camera.position.clone().sub(this.controls.target), r = o.length();
+    const a = Math.atan2(o.y, o.x) + az, p = Math.min(Math.PI - 1e-3, Math.max(1e-3, Math.acos(o.z / r) - up));
+    this.camera.position.copy(this.controls.target).add(new THREE.Vector3(r * Math.sin(p) * Math.cos(a), r * Math.sin(p) * Math.sin(a), r * Math.cos(p)));
+    this.controls.update();
+  }
+  /** Moves the view by a share of its height. */
+  pan(x, y) {
+    const e = this.camera.matrix.elements, h = 2 * this.camera.position.distanceTo(this.controls.target) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const d = new THREE.Vector3(e[0], e[1], e[2]).multiplyScalar(x * h).add(new THREE.Vector3(e[4], e[5], e[6]).multiplyScalar(y * h));
+    this.camera.position.add(d); this.controls.target.add(d);
+    this.controls.update();
+  }
+  /** Brings the eye `f` times as far from the target, between a close look and the whole model from afar. */
+  zoom(f) {
+    const o = this.camera.position.clone().sub(this.controls.target), r = o.length();
+    o.setLength(Math.min(20 * this.sceneRadius, Math.max(0.05 * this.sceneRadius, r * f)));
+    this.camera.position.copy(this.controls.target).add(o);
+    this.controls.update();
+  }
+
   /** A lit material in a role (handles, swept solids); the role is kept for setTheme. */
   _solidMaterial(role, roughness = 0.6, side = THREE.FrontSide) {
     const m = new THREE.MeshStandardMaterial({ color: this.colour(role), roughness, emissive: 0x000000, side });

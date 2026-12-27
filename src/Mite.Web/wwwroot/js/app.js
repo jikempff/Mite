@@ -12,6 +12,7 @@ import { SHAPES, GROUPS, CLASSES, symbolSVG } from './shapes.js';
 import { meshToOBJ, curvesToOBJ, curvesToDXF, patternsToSVG, pictureWithLegend, save } from './export.js';
 import { CONTROLS, EXAMPLES, encodeDesign, decodeDesign, setControl } from './design.js';
 import { History } from './history.js';
+import { radioGroups, listbox, modelKeys } from './a11y.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -75,7 +76,7 @@ function busy(on, text) {
   S.busy += on ? 1 : -1;
   $('busy').classList.toggle('hidden', S.busy <= 0);
   if (text) { S.busyText = text; $('busy-text').textContent = text; }
-  if (S.busy <= 0) updateExports();
+  if (S.busy <= 0) { updateExports(); describeModel(); }
 }
 // percent done of the running solve (the kernel's progress reports): "moving the mechanism… · pressing flat 42 %"
 // — Nielsen's 10-second limit asks for a percent-done indicator and a way to interrupt (the stop button beside it)
@@ -108,16 +109,16 @@ function shapeCard(key, big = false) {
 
 function buildShapeUI() {
   const cur = $('shape-current'), list = $('shape-list');
-  list.innerHTML = GROUPS.map((g) => `<div class="sgroup"><h3>${g.title}${g.sub ? `<small>${g.sub}</small>` : ''}</h3>` +
+  list.innerHTML = GROUPS.map((g) => `<div class="sgroup" role="group" aria-label="${g.title}"><h3 aria-hidden="true">${g.title}${g.sub ? `<small>${g.sub}</small>` : ''}</h3>` +
     g.keys.map((k) => `<button class="sitem" role="option" data-shape="${k}">${shapeCard(k)}</button>`).join('') + '</div>').join('');
-  const open = (on) => { list.classList.toggle('hidden', !on); cur.setAttribute('aria-expanded', on ? 'true' : 'false'); cur.classList.toggle('open', on); };
+  const open = listbox(cur, list);
   cur.addEventListener('click', () => open(list.classList.contains('hidden')));
   list.addEventListener('click', (e) => {
     const b = e.target.closest('[data-shape]'); if (!b) return;
     open(false);
     selectShape(b.dataset.shape);
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !list.classList.contains('hidden')) open(false); });
   $('res').addEventListener('input', (e) => { $('res').nextElementSibling.value = e.target.value; });
   $('res').addEventListener('change', (e) => { S.res = +e.target.value; loadShape(); });
   renderShapeParams();
@@ -139,14 +140,14 @@ function renderShapeParams() {
     S.params[i] = val;
     const row = document.createElement('div');
     row.className = 'row slider';
-    row.innerHTML = `<label>${name}</label><input type="range" min="${min}" max="${max}" step="${step}" value="${val}"><output>${val}</output>`;
+    row.innerHTML = `<label for="param-${i}">${name}</label><input id="param-${i}" type="range" min="${min}" max="${max}" step="${step}" value="${val}"><output>${val}</output>`;
     const inp = row.querySelector('input');
     inp.addEventListener('input', () => { row.querySelector('output').value = inp.value; S.params[i] = +inp.value; loadShape({ light: true }); });
     inp.addEventListener('change', () => { S.params[i] = +inp.value; loadShape(); });
     box.appendChild(row);
   });
   $('shape-current').innerHTML = shapeCard(S.shape, true) + '<span class="chev" aria-hidden="true">▾</span>';
-  document.querySelectorAll('#shape-list [data-shape]').forEach((b) => b.classList.toggle('on', b.dataset.shape === S.shape));
+  document.querySelectorAll('#shape-list [data-shape]').forEach((b) => { const on = b.dataset.shape === S.shape; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
   $('file-row').classList.toggle('hidden', S.shape !== 'file');
   $('res').closest('.row').classList.toggle('hidden', S.shape === 'file');
   $('shape-note').textContent = def.note;
@@ -557,6 +558,7 @@ function showResult(kind) {
   }
   if (was !== kind) $('hud-hover').textContent = '';
   showSwitch(); markOld(); updateExports();
+  if (S.busy <= 0) describeModel();
 }
 
 /** The switch over the model: there once a result is, with the ones that are computed. */
@@ -810,9 +812,9 @@ function showNetParams() {
   $('borderangle-row').classList.toggle('hidden', !(geo && ($('fromborder').checked || effLayout === 1)));
   // the seed row only when a seed is used; "from the border" and Jacobi angles belong to the fill
   const seedRow = $('seed-label')?.closest('.row'); if (seedRow) seedRow.classList.toggle('hidden', !seedRelevant());
-  $('fromborder').closest('.chk').classList.toggle('dim', effLayout !== 0);
-  $('jacobi').closest('.chk').classList.toggle('dim', effLayout !== 0);
-  $('continuous-row').classList.toggle('dim', effLayout !== 0);
+  $('fromborder').closest('.chk').classList.toggle('dim', $('fromborder').disabled = effLayout !== 0);
+  $('jacobi').closest('.chk').classList.toggle('dim', $('jacobi').disabled = effLayout !== 0);
+  $('continuous-row').classList.toggle('dim', $('continuous').disabled = effLayout !== 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1335,15 +1337,29 @@ function barOf(id) {
     ticks: [...i.querySelectorAll('em')].map((e) => [parseFloat(e.style.left) / 100, e.textContent]) };
 }
 
+/** What the model is, in one line: under the picture, and for those who cannot see it. */
+function modelCaption() {
+  const laths = S.netData ? ` · ${$('nets').querySelector('.on').textContent.toLowerCase()} · ${S.netData.countA + S.netData.countB} laths of ${$('width').value} × ${$('thick').value} mm` : '';
+  const shown = S.show === 'motion' ? ` · fold ${S.kin.states[S.kinShown].fold.toFixed(2)}` : S.show === 'net' ? '' : ` · ${S.show}`;
+  return `${SHAPES[S.shape].name}${laths} · span ${$('span').value} m${shown}`;
+}
+
+/** Names the model for a screen reader and, when that changes, says it once. */
+function describeModel() {
+  if (!S.stats) return;
+  const colours = ['legend', 'ulegend', 'clegend'].filter((id) => !$(id).classList.contains('hidden')).map((id) => barOf(id).title);
+  const text = [modelCaption(), ...colours].join(' · ');
+  if ($('model-says').textContent === text) return;
+  $('model-says').textContent = text; $('gl').setAttribute('aria-label', `3D model: ${text}`);
+}
+
 async function downloadPicture() {
   const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
   S.viewer.setOverlayVisible('seed', false); // a handle, not part of the design
   const { url, scale } = S.viewer.screenshot();
   S.viewer.setOverlayVisible('seed', true);
-  const laths = S.netData ? ` · ${$('nets').querySelector('.on').textContent.toLowerCase()} · ${S.netData.countA + S.netData.countB} laths of ${$('width').value} × ${$('thick').value} mm` : '';
-  const fold = S.show === 'motion' ? ` · fold ${S.kin.states[S.kinShown].fold.toFixed(2)}` : S.show === 'net' ? '' : ` · ${S.show}`;
-  save.png(fileName(S.show === 'motion' ? shownName() : S.show, 'png'), await pictureWithLegend(url, { scale, paper: col('--bg'), ink: col('--ink'), muted: col('--muted'), font: getComputedStyle(document.body).fontFamily,
-    caption: `${SHAPES[S.shape].name}${laths} · span ${$('span').value} m${fold}`, bars: ['legend', 'ulegend', 'clegend'].filter((id) => !$(id).classList.contains('hidden')).map(barOf) }));
+  save.png(fileName(S.show === 'motion' ? shownName() : S.show, 'png'), await pictureWithLegend(url, { scale, paper: col('--bg'), ink: col('--ink'), muted: col('--muted-text'), font: getComputedStyle(document.body).fontFamily,
+    caption: modelCaption(), bars: ['legend', 'ulegend', 'clegend'].filter((id) => !$(id).classList.contains('hidden')).map(barOf) }));
 }
 
 /** An export button is live only when there is something to save, and says what is missing; the line under them says what is saved. */
@@ -1510,7 +1526,9 @@ function buildSections() {
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    $(b.dataset.to).scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+    const to = $(b.dataset.to), h = to.querySelector('h2');
+    to.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+    if (e.detail === 0) { h.tabIndex = -1; h.focus({ preventScroll: true }); } // by key: the next tab stop is in the section, not after the bar
   });
   let shown = null;
   const spy = () => {
@@ -1553,6 +1571,7 @@ async function main() {
   S.viewer.setTheme(dark);
   buildShapeUI();
   buildSections();
+  radioGroups();
   $('examples').innerHTML = EXAMPLES.map((x) => `<button title="${x.what}">${x.name}</button>`).join('');
   showNetParams(); updateExports();
 
@@ -1582,14 +1601,14 @@ async function main() {
     if (S.show === 'motion') { // a kinetic state is on screen: its laths, this state's strain and the envelope over the motion
       const st = S.kin.states[S.kinShown ?? 0], l = (o.family === 'A' ? 0 : st.a.length) + o.index;
       const u = st.lathUtil?.[l], e = S.kin.envelope?.[l];
-      $('hud-hover').textContent = `family ${o.family} #${o.index} · length ${fmt(L, 3)}` + (u != null ? ` · utilization ${fmt(u, 2)} at fold ${st.fold.toFixed(2)}` : '') +
+      $('hud-hover').textContent = `family ${o.family} #${o.index} · length ${fmt(L * toMetres(), 2)} m` + (u != null ? ` · utilization ${fmt(u, 2)} at fold ${st.fold.toFixed(2)}` : '') +
         (e != null ? ` · envelope ${fmt(e, 2)} at fold ${S.kin.states[S.kin.envelopeState[l]].fold.toFixed(2)} (${KIN_SOURCE[S.kin.envelopeSource[l]] || '—'})` : '');
       return;
     }
     const f = currentFamilies();
     const stress = S.show === 'structure';
     const u = (stress ? S.frame.lathUtilization : S.lathUtil)?.[(o.family === 'A' ? 0 : o.family === 'B' ? f.a.length : f.a.length + f.b.length) + o.index];
-    $('hud-hover').textContent = `family ${o.family} #${o.index} · length ${fmt(L, 3)}` + (u != null ? ` · ${stress ? 'stress ' : ''}utilization ${fmt(u, 2)}` : '') + ' · click for the lath';
+    $('hud-hover').textContent = `family ${o.family} #${o.index} · length ${fmt(L * toMetres(), 2)} m` + (u != null ? ` · ${stress ? 'stress ' : ''}utilization ${fmt(u, 2)}` : '') + ' · click for the lath';
   };
   S.viewer.onPickVertex = async (p, shift) => {
     if (S.picking && !shift) { togglePicked(p); return; }
@@ -1599,6 +1618,21 @@ async function main() {
     await updateSeedHandle();
     if (S.net !== 'none') traceNet();
   };
+  const moved = () => remember();
+  modelKeys($('gl'), {
+    turn: (x, y) => { S.viewer.turn(x * Math.PI / 18, y * Math.PI / 18); moved(); },
+    pan: (x, y) => { S.viewer.pan(x * 0.06, y * 0.06); moved(); },
+    zoom: (f) => { S.viewer.zoom(f); moved(); },
+    view: () => { S.viewer.view('iso'); moved(); },
+    lath: (by) => {
+      const seen = S.viewer.curveObjects.filter((o) => o.line.visible);
+      if (!seen.length) { say(S.show === 'pieces' ? 'Choose net over the model to step through the laths' : 'No laths to step through'); return; }
+      const i = seen.indexOf(S.viewer.selected), o = seen[i < 0 ? (by > 0 ? 0 : seen.length - 1) : (i + by + seen.length) % seen.length];
+      S.viewer.onPickCurve(o); S.viewer.onHover(o);
+      say($('hud-hover').textContent.replace(' · click for the lath', ''));
+    },
+    clear: () => { if (S.viewer.selected) { S.viewer.onPickCurve(null); S.viewer.onHover(null); } },
+  });
   $('seed-clear').addEventListener('click', async () => { S.seed = -1; await updateSeedHandle(); if (S.net !== 'none') traceNet(); });
   S.viewer.onHandleDrag = (id, p) => { S.loft.setControl(id, p); S.loft.edited = true; loadShape({ light: true }); };
   S.viewer.onHandleDragEnd = () => { if (S.net !== 'none') scheduleNet(); };
