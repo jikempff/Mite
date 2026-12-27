@@ -2768,6 +2768,33 @@ Open
       fairness 44.5°). Look at the diagonal break at the rays (Schling et al.
       Fig. 14 drop the fairness across the singular polylines, not the lath
       fairness) and at the short edges next to the rays.
+- [x] The AAG solve got worse with more iterations — 2026-12-27, `AagWeb`
+      (additions only: `Settled`, `FairIterations`, `FinalCost`, `Ending`).
+      Cause: "step < 1e-10" ended the whole solve, also in the fair phase, and
+      that phase lasted half of Iterations; with enough of them the result was
+      the fair compromise. `AagRefinement` already handed over (2026-10-03
+      finding), `AagWeb` did not. Now a phase settles when an almost undamped
+      step lowers its cost by less than 1e-6, a settled fair phase hands over,
+      and it lasts min(Iterations / 2, 8), so from 16 on a longer solve goes on
+      from a shorter one and its cost can only fall. Stars at 64 iterations,
+      before → after: catenoid 1.36° → 0.03°, CRPC 1.09° → 0.006°, hyperboloid
+      0.54° → 0.12°; geodesic: annulus 8.6° → 0.42°, ruled 3.5° → 1.5°.
+      Default (16): the same to 0.003°. Tests `AagScheduleTests` (10), bench +1.
+      Finding, against the literature: Tang et al. 2014 (§4) and Schling et al.
+      2022 switch the fairness off at the end. Tried here (8 iterations fair,
+      then 0, or 0.1 → 0, or 0.1 → 0.01): stars fall, e.g. catenoid 0.028° →
+      0.009°, but the laths kink inside their tangent planes, where neither
+      condition sees it: 3-fold Enneper 21° → 67–87° at 16 iterations and up to
+      180° at 48. The tenth of the fairness stays.
+      Open: (a) a fairness that sees only the turning inside the tangent plane
+      (the discrete kg of the A laths against its neighbours), so that the
+      normal part can go to zero without kinks; (b) tri-hex webs are not
+      settled at 16 (saddle 0.28° → 0.09° at 32, Enneper 0.79° → 0.15°): a
+      default of 32 for Geodesics = 1 would change saved definitions, José
+      decides; (c) why the tri-hex solves converge so slowly (100 iterations and
+      more) was not looked into; Nielsen's damping update, open for
+      `ScissorNet` in E, is one thing to try; (d) the web
+      app's AAG block does not show `Ending`.
 - [ ] Refine in the web app (`Mite.Web/Api.cs`, AAG block).
 - [ ] AGG webs: a G-net (equal opposite angles) with asymptotic diagonals,
       initialised from a developable (cylinder web of Graf & Sauer) — the

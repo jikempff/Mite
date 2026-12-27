@@ -42,7 +42,7 @@ public class AsymptoticWebComponent : MiteComponent
         pManager.AddNumberParameter("Spacing", "Sp", "Node distance along the two curves through the seed (0 = 4 % of the mesh diagonal)", GH_ParamAccess.item, 0.0);
         pManager.AddIntegerParameter("Symmetry", "Sy", "−1 = detect a rotation about the seed normal or a surface of revolution, 0 = none, n = force n-fold", GH_ParamAccess.item, -1);
         pManager.AddBooleanParameter("AAG", "G", "Optimise into an AAG web (geodesic diagonals, planar node stars); the surface moves slightly", GH_ParamAccess.item, false);
-        pManager.AddIntegerParameter("Iterations", "It", "AAG optimisation iterations", GH_ParamAccess.item, 16);
+        pManager.AddIntegerParameter("Iterations", "It", "AAG: the most optimisation iterations; the solve stops when it has settled (the Report says so), so a high number does no harm", GH_ParamAccess.item, 16);
         pManager.AddNumberParameter("Proximity", "Px", "AAG: weight of staying on the reference surface (0 lets it float)", GH_ParamAccess.item, 0.3);
         pManager.AddIntegerParameter("Diagonal", "D", "Which diagonal family becomes geodesic: 0 = the straighter one, 1 = the other", GH_ParamAccess.item, 0);
         pManager.AddIntegerParameter("Refine", "Rf",
@@ -145,7 +145,7 @@ public class AsymptoticWebComponent : MiteComponent
             if (midpoint) { mids.Clear(); mids.AddRange(r.Midpoints); }
             lines.Add($"AAG{(midpoint ? " tri-hex" : "")}: geodesic {r.InitialGeodesicError:0.##}° → {r.GeodesicError:0.###}° · stars {r.InitialStarError:0.##}° → {r.StarError:0.###}°" +
                 (midpoint ? $" · laths asymptotic at the midpoints {r.InitialAsymptoticError:0.##}° → {r.AsymptoticError:0.###}° · midpoints shifted {r.MeanMidpointShift:P1} of the spacing (max {r.MaxMidpointShift:P1})" : "") +
-                $" · surface moved {r.MeanDeviation:G3} mean, {r.MaxDeviation:G3} max · nodes moved {r.MeanNodeMove:G3} mean, {r.MaxNodeMove:G3} max · {r.Iterations} iterations");
+                $" · surface moved {r.MeanDeviation:G3} mean, {r.MaxDeviation:G3} max · nodes moved {r.MeanNodeMove:G3} mean, {r.MaxNodeMove:G3} max · {r.Ending}");
             lines.Add($"crossing angle: {r.InitialAngleMin:0.#}–{r.InitialAngleMax:0.#}° (mean {r.InitialAngleMean:0.#}°) → {r.AngleMin:0.#}–{r.AngleMax:0.#}° (mean {r.AngleMean:0.#}°)" + (angle > 0 ? $" · target {angle:0.#}°" : ""));
             if (r.GeodesicError > 1 || r.StarError > 1 || (midpoint && r.AsymptoticError > 1))
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, angle > 0

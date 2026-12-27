@@ -69,12 +69,30 @@ namespace Mite.Core.Gridshells;
 /// soft residual at every regular node is t_A · t_B − cos θ with the chord
 /// directions of the two laths through the node, sign-aligned per iteration.
 /// </para>
+/// <para>
+/// Schedule: fairness first, then the constraints, as in guided projection
+/// (Tang, Sun, Gomes, Wallner &amp; Pottmann 2014, "Form-finding with
+/// Polyhedral Meshes Made Simple", ACM TOG 33(4), §3.3 and §4: soft energies
+/// only regularise, the solve stops "whenever there is no more improvement").
+/// </para>
 /// </summary>
 public static class AagWeb
 {
+    /// <summary>Longest fair phase. Tang et al. 2014 use 5 of 10 iterations; the default of 16 has always used 8.</summary>
+    private const int FairIterations = 8;
+
+    /// <summary>A phase has settled when a step lowers its cost by less than this fraction.</summary>
+    private const double CostTolerance = 1e-6;
+
     public class Options
     {
-        /// <summary>Gauss–Newton iterations.</summary>
+        /// <summary>
+        /// The most Gauss–Newton iterations. The first half of them, at most 8,
+        /// runs with the full <see cref="Fairness"/>; the solve ends earlier
+        /// when the cost no longer falls (<see cref="Result.Settled"/>). From
+        /// 16 on more iterations continue the same path, so they never raise
+        /// the cost.
+        /// </summary>
         public int Iterations { get; set; } = 16;
 
         /// <summary>Which diagonal family becomes geodesic (0 = the straighter one, 1 = the other).</summary>
@@ -84,8 +102,9 @@ public static class AagWeb
         public double Proximity { get; set; } = 0.3;
 
         /// <summary>
-        /// Fairness weight during the first half of the iterations (then a tenth
-        /// of it). The A-net and geodesic conditions let a lath kink inside the
+        /// Fairness weight during the first half of the iterations, at most 8
+        /// (then a tenth of it). Tang et al. 2014 switch it off for the last
+        /// iterations; here that lets the laths kink by 90° and more. The A-net and geodesic conditions let a lath kink inside the
         /// tangent plane; at 0.05 (the 1.3.0 default) the 3-fold Enneper web
         /// kinked by 44.5° where its laths cross the rays, at 0.2 by 21° (the
         /// web's own chains turn by up to 17.6° there).
@@ -139,6 +158,16 @@ public static class AagWeb
         public double MaxNodeMove { get; set; }
         public double MeanNodeMove { get; set; }
         public int Iterations { get; set; }
+        /// <summary>The iterations spent with the full fairness; the rest ran with a tenth of it.</summary>
+        public int FairIterations { get; set; }
+        /// <summary>True when the solve ended because the cost no longer fell; false when it used all its iterations.</summary>
+        public bool Settled { get; set; }
+        /// <summary>Weighted sum of squared residuals at the end (the A-net, geodesic, proximity, angle and border terms with the last fairness weight).</summary>
+        public double FinalCost { get; set; }
+        /// <summary>How the solve ended, for a report: "settled after 15 iterations", or that all were used and more can lower the errors.</summary>
+        public string Ending => Settled
+            ? $"settled after {Iterations} iterations"
+            : $"stopped after {Iterations} iterations, not settled: more can lower the errors";
         /// <summary>Angle (degrees, 0–90) between the two asymptotic laths at every node; NaN where a family is missing.</summary>
         public double[] CrossingAngles { get; set; } = Array.Empty<double>();
         public double AngleMin { get; set; } = double.NaN;
@@ -439,11 +468,18 @@ public static class AagWeb
             return sys;
         }
 
+        // Two phases: fair first, then the constraints with a tenth of the
+        // fairness. A phase that settles hands over to the next one; only the
+        // last phase ends the solve. The fair phase has a fixed length from 16
+        // iterations on, so a longer solve goes on from the state of a shorter
+        // one and its cost can only fall.
         int it;
-        double lambda = options.Damping, prevCost = double.MaxValue, prevWf = double.NaN;
+        double lambda = options.Damping, prevCost = double.MaxValue;
         var prevX = (double[])x.Clone();
         NormalEquations? prevSys = null;
-        double lastWf = 0.1 * options.Fairness;
+        double finalWf = 0.1 * options.Fairness;
+        int fairIters = options.Fairness > 0 ? Math.Min(options.Iterations / 2, FairIterations) : 0;
+        bool final = fairIters == 0;
         var progress = new ProgressScope(options.Progress, "optimising");
         double firstStep = 0;
         bool cancelled = false;
@@ -451,12 +487,13 @@ public static class AagWeb
         {
             if (options.ShouldCancel?.Invoke() == true) { cancelled = true; break; }
             progress.Report((double)it / options.Iterations);
-            double wf = it < options.Iterations / 2 ? options.Fairness : 0.1 * options.Fairness;
-            if (wf != prevWf) { prevCost = double.MaxValue; prevWf = wf; }
-            var sys = Assemble(wf);
+            // the costs of the two phases are not comparable: the final one starts from the last step as it is
+            if (!final && it >= fairIters) { res.FairIterations = it; final = true; prevCost = double.MaxValue; prevSys = null; }
+            var sys = Assemble(final ? finalWf : options.Fairness);
 
             // Levenberg–Marquardt: a step that raised the cost is undone and
             // retried from the previous iterate with more damping
+            bool settled = false;
             if (sys.Cost > prevCost && prevSys != null)
             {
                 Array.Copy(prevX, x, nv);
@@ -465,21 +502,35 @@ public static class AagWeb
             }
             else
             {
+                // a nearly undamped step that no longer lowers the cost: nothing left to gain in this phase
+                settled = prevSys != null && lambda <= options.Damping && prevCost - sys.Cost <= CostTolerance * prevCost;
                 prevCost = sys.Cost; prevSys = sys;
                 Array.Copy(x, prevX, nv);
                 lambda = Math.Max(lambda / 3, 1e-7);
             }
-            var dx = sys.Solve(lambda);
-            if (dx == null) break;
-            double step = 0;
-            for (int k = 0; k < nv; k++) { x[k] += dx[k]; step = Math.Max(step, Math.Abs(dx[k])); }
-            if (firstStep <= 0) firstStep = step;
-            progress.Report(ProgressScope.Converging(firstStep, step, 1e-10, it + 1, options.Iterations));
-            if (step < 1e-10) { it++; break; }
+            if (!settled)
+            {
+                var dx = sys.Solve(lambda);
+                if (dx == null) break;
+                double step = 0;
+                for (int k = 0; k < nv; k++) { x[k] += dx[k]; step = Math.Max(step, Math.Abs(dx[k])); }
+                if (final)
+                {
+                    if (firstStep <= 0) firstStep = step;
+                    progress.Report(ProgressScope.Converging(firstStep, step, 1e-10, it + 1, options.Iterations));
+                }
+                settled = step < 1e-10;
+            }
+            if (!settled) continue;
+            if (final) { res.Settled = true; it++; break; }
+            fairIters = it + 1;   // hands over at the next iteration, without the damping of a stalled phase
+            lambda = Math.Min(lambda, options.Damping);
         }
         if (!cancelled) progress.Done();
-        // keep the better of the last step and the last accepted iterate
-        if (prevSys != null && Assemble(lastWf).Cost > prevCost) Array.Copy(prevX, x, nv);
+        // the last step has not been judged yet: undo it when it raised the cost
+        res.FinalCost = Assemble(final ? finalWf : options.Fairness).Cost;
+        if (prevSys != null && res.FinalCost > prevCost) { Array.Copy(prevX, x, nv); res.FinalCost = prevCost; }
+        if (!final) res.FairIterations = it;
         res.Iterations = it;
         (res.StarError, res.GeodesicError, res.AsymptoticError) = Errors();
         res.CrossingAngles = Angles();

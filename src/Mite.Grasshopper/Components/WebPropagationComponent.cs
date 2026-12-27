@@ -132,7 +132,7 @@ public class WebPropagationComponent : MiteComponent
             var r = AagWeb.Optimize(web, new AagWeb.Options { Iterations = Math.Max(1, iterations), GeodesicFamily = 0, ShouldCancel = Cancelled });
             double moved = r.Nodes.Zip(web.Nodes, (p, q) => (p - q).Length).DefaultIfEmpty(0).Max();
             a = r.A; b = r.B; g = r.G; nodeList = r.Nodes;
-            lines.Add($"AAG: geodesic {r.InitialGeodesicError:0.###e0}° → {r.GeodesicError:0.###e0}° · stars {r.InitialStarError:0.###e0}° → {r.StarError:0.###e0}° · nodes moved up to {moved:G3} · {r.Iterations} iterations");
+            lines.Add($"AAG: geodesic {r.InitialGeodesicError:0.###e0}° → {r.GeodesicError:0.###e0}° · stars {r.InitialStarError:0.###e0}° → {r.StarError:0.###e0}° · nodes moved up to {moved:G3} · {r.Ending}");
         }
 
         DA.SetDataList(0, MeshConvert.ToCurves(a));

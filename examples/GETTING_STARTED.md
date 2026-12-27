@@ -87,6 +87,9 @@ Use a doubly-curved mesh. For asymptotic nets it must have anticlastic
   every node star planar: three families of straight, flat slats, two upright
   and one lying on the surface (Schling, Wang, Hoyer & Pottmann 2022). The
   surface moves slightly; the `R` report says how far and how exact the result is
+- `It` (Iterations) — the most AAG iterations. The solve stops when it has
+  settled and `R` says so; if it reads "not settled", raise the number. That
+  mostly helps with `Gd` = `1`
 - `Rf` (Refine) — with AAG on, `1` or `2` turns the joint-to-joint chords into
   smooth laths: every edge is split into 2 or 4 and the fine net re-optimised so
   the laths stay asymptotic (upright) and the diagonals geodesic (flat), with the
