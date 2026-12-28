@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Mite.Core/Mite.Core.csproj" />
     <Project Path="src/Mite.Grasshopper/Mite.Grasshopper.csproj" />
+    <Project Path="src/Mite.GH2/Mite.GH2.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Mite.Tests/Mite.Tests.csproj" />

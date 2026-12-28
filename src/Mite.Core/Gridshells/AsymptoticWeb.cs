@@ -328,7 +328,7 @@ public static class AsymptoticWeb
             for (int k = 0; k < 2; k++)
             {
                 if (rayLines[k] == null || rayLines[k + 2] == null) continue;
-                var joined = rayLines[k + 2].Reverse().Concat(rayLines[k].Skip(1)).ToArray();
+                var joined = Enumerable.Reverse(rayLines[k + 2]).Concat(rayLines[k].Skip(1)).ToArray();
                 (k % 2 == 0 ? res.A : res.B).Add(joined);
             }
         }

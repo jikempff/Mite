@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Mite for Grasshopper 2 (Rhino 9). Lives beside the Grasshopper 1 plugin
+    (src/Mite.Grasshopper) and shares Mite.Core and the Rhino-only helpers
+    with it. A Grasshopper 2 plugin is an .rhp with a class derived from
+    Grasshopper2.Framework.Plugin; the package holds reference assemblies, so
+    this builds without Rhino. Plan and status: docs/GRASSHOPPER2.md.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net48</TargetFrameworks>
+    <RootNamespace>Mite.GH2</RootNamespace>
+    <AssemblyName>Mite.GH2</AssemblyName>
+    <TargetExt>.rhp</TargetExt>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <Version>1.8.0</Version>
+    <Title>Mite</Title>
+    <Company>Mite Contributors</Company>
+    <Description>Mesh curvature analysis, form finding, gridshell nets and lath fabrication.</Description>
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grasshopper2" Version="9.2.26342.13001" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\Mite.Core\Mite.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Helpers that use RhinoCommon and Mite.Core only: one source for both plugins. -->
+  <ItemGroup>
+    <Compile Include="..\Mite.Grasshopper\MeshConvert.cs" Link="Shared\MeshConvert.cs" />
+    <Compile Include="..\Mite.Grasshopper\CurveBuild.cs" Link="Shared\CurveBuild.cs" />
+    <Compile Include="..\Mite.Grasshopper\CurveSample.cs" Link="Shared\CurveSample.cs" />
+    <Compile Include="..\Mite.Grasshopper\PaletteColours.cs" Link="Shared\PaletteColours.cs" />
+    <EmbeddedResource Include="..\Mite.Grasshopper\Resources\*.png" LinkBase="Resources" LogicalName="Mite.GH2.Resources.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

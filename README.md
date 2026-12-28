@@ -78,8 +78,9 @@ Runtime messages say what was measured, why it matters and what to change, with 
 
 | Project | Target | Description |
 |---------|--------|-------------|
-| `Mite.Core` | net10.0 + net48 | Core library, no Rhino dependency |
+| `Mite.Core` | net10.0 + net8.0 + net48 | Core library, no Rhino dependency |
 | `Mite.Grasshopper` | net48 | Grasshopper plugin (41 components) |
+| `Mite.GH2` | net8.0 + net48 | Grasshopper 2 plugin for Rhino 9, in progress ([plan and status](docs/GRASSHOPPER2.md)) |
 | `Mite.Tests` | net10.0 | Unit tests against analytic surfaces |
 
 ## Install
@@ -171,6 +172,9 @@ component: the net output of the tracing component carries the surface and both 
 a **Mite Net** in between adds the lath profile for all of them.
 
 ## Changelog
+
+### Unreleased
+- **Grasshopper 2: the port has started** (`src/Mite.GH2`, in progress and not packaged yet). The Mite Net type and eight components, with the names, inputs, defaults and ids they have in Grasshopper 1: Test Shape, Gaussian, Mean and Principal Curvature, Umbilics, Minimal Surface, Asymptotic Net and Lath Analysis. The Grasshopper 1 plugin is unchanged. `Mite.Core` also builds for net8.0. Plan and status: [docs/GRASSHOPPER2.md](docs/GRASSHOPPER2.md).
 
 ### 1.8.0
 - **Net Kinetics says what its drivers have to pull** (core `Kinetics/KineticDrive`, additions only; `Force` and `Balance` outputs appended). `Force` is the slope of the energy (strain energy, plus self-weight when Density is set) over the drivers' total stroke — Castigliano's first theorem along the motion — in N per cable or moved point, or N·m per scissor with Deploy 1. Positive: the net resists; negative: it runs ahead and has to be held back, and a remark says in how many states a cable would hang slack. `Balance` lists the folds where the net holds itself, the Report which are stable and which are snap-through points, the peak force each way and the work. Checked against the hyperboloid's closed form: 0.14 % off with 40 steps, 1.9 % with 10 (second order). Several drivers are taken to share one force, exact when a symmetry maps them onto each other; joint friction is not included.

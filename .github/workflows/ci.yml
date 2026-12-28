@@ -1,4 +1,4 @@
-# Continuous integration for Mite: the core and the Grasshopper plugin build,
+# Continuous integration for Mite: the core and both Grasshopper plugins build,
 # the test suite passes, the Mite Bench page builds and all its self-tests
 # pass in light and dark, and the browser app publishes and passes its smoke
 # test. Everything runs on Linux: Mite.Grasshopper targets net48 and builds
@@ -52,10 +52,12 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Build Mite.Core (net10.0 + net48)
+      - name: Build Mite.Core (net10.0 + net8.0 + net48)
         run: dotnet build src/Mite.Core/Mite.Core.csproj -c Release
       - name: Build Mite.Grasshopper (net48)
         run: dotnet build src/Mite.Grasshopper/Mite.Grasshopper.csproj -c Release
+      - name: Build Mite.GH2 (Grasshopper 2, net8.0 + net48)
+        run: dotnet build src/Mite.GH2/Mite.GH2.csproj -c Release
       - name: Test
         run: dotnet test tests/Mite.Tests -c Release --logger "trx;LogFileName=mite-tests.trx" --results-directory TestResults
       - name: Test count
