@@ -2531,9 +2531,34 @@ Plan
       materials and > 10 ‰ for kinetic ones (fatigue): a repeatedly moved
       timber lath at MaxStrain 0.5 % is optimistic; worth a note on the
       MaxStrain input or a "cycles" factor.
-- [ ] Net Kinetics: append `Envelope` / `EnvelopeFold` outputs once the
-      unmerged Mite Net bundle (2026-09-27, which appends `Net` to this
-      component) is in, so the two do not claim the same output slot.
+- [x] The envelope of a motion — 2026-12-28 (B / E), as a component of its own,
+      Motion Envelope (Mite > Kinetics; core `Kinetics/KineticEnvelope`), not as
+      the `Envelope` / `EnvelopeFold` outputs on Net Kinetics planned here: it
+      reads the `Motion` wire, so a press and its deployment are checked
+      together (Net Kinetics' own `Utilization`, `Buildable` and Report still
+      cover only the deployment), and a part of the motion can be chosen. Per
+      lath peak utilization, its fold and what governs; least gap to the laths
+      of its family, its fold; the turn of every scissor, joint paths, swept box;
+      `Usable` folds within MaxStrain and Clearance (linear per lath between
+      states).
+      Literature: Hosseini, Haghi Kashani, Sassani, Milani & Ko 2017 (Materials
+      10(10), 1184), Eq. 1, the locking angle of a pin-jointed fabric, cos γ =
+      (w₀ + t) / l. Scissor laths lie in two layers and do not interlace, so t
+      drops out: gap l sin θ − w. No source read on kinetic asymptotic grids
+      gives a closing limit.
+      Measured: flat lattice locks at 11.5374° (exact 11.5370°, 1° steps), gap
+      of the hyperboloid's rods to 4e-16, usable end 3e-4 of a fold off with 10
+      steps and 2e-5 with 40; the flat Enneper kit's assembly (20 states, 54
+      laths, 451 nodes) in 0.17 s.
+      Finding: measuring neighbours as parallel boards is wrong round a closed
+      bundle. Upright laths stand there like spokes and their inner edges meet
+      first (12 laths 0.1 × 0.01 on radius 0.2: 0.068, not 0.094), so the two
+      sections are measured each along its own normal.
+      Open: peaks and gaps are read at the solved states only; laths of one
+      family that share a joint (the rays of a flat point) are skipped; lath
+      offset from the surface (`Align`) and the joints' hardware are not
+      modelled; the gap in the web app; a stop in Net Kinetics where the laths
+      touch.
 - [x] Speed: a block-aware ordering and the symbolic analysis reused across
       iterations — 2026-11-07 (session 2, E / José's priority 3 "next:
       speed"). `Numerics/BlockLdl3` (new API, nothing existing changed):

@@ -667,6 +667,17 @@ the percentage runs in the status line). The Kinetics block has a **record**
 button next to *play* that
 downloads the motion there and back as a video.
 
+**How far the motion can be used: Motion Envelope** (Mite > Kinetics). Wire the
+same `Mo` output into it. `Us` Usable gives the folds where every lath stays
+within MaxStrain and clear of its neighbours; `Ul` / `Uf` are each lath's peak
+strain and the fold where it occurs, `Gp` / `Gf` its least gap to the next lath of
+its family. A scissor grid closes until neighbouring laths touch: a flat grid of
+spacing l, with laths w wide in the surface (the thickness of an upright lath), at
+sin θ = w / l. Set `Cl` Clearance to leave room for bolts. `An` Angles is the turn
+each joint must allow, `Pa` Paths and `Bx` Box the room the net needs. Put a fold
+from `Uf` or `Gf` into Kinetic State to look at that moment. Peaks are read at the
+solved states, so raise `Steps` on Net Kinetics for a finer answer.
+
 ## Reviewing a release on the Mite Bench
 
 The bench page (`tools/webgen`, see its README) runs every component on

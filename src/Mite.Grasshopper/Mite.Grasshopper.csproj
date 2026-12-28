@@ -60,6 +60,7 @@
     <EmbeddedResource Include="Resources\NetKinetics.png" />
     <EmbeddedResource Include="Resources\MechanismModes.png" />
     <EmbeddedResource Include="Resources\KineticState.png" />
+    <EmbeddedResource Include="Resources\MotionEnvelope.png" />
     <EmbeddedResource Include="Resources\KineticSupports.png" />
     <EmbeddedResource Include="Resources\KineticDrivers.png" />
     <EmbeddedResource Include="Resources\FlatKit.png" />

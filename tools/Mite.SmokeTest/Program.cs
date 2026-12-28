@@ -66,7 +66,7 @@ internal static class Tests
         var saddle = BuildSaddle(20, 2.0);
         var grid = BuildBumpyGrid(10, 10);
 
-        Check("Icons load for all 41 components and the Mite Net parameter", IconsLoad());
+        Check("Icons load for all 42 components and the Mite Net parameter", IconsLoad());
 
         TestComponent("Principal Curvature",
             new Mite.Grasshopper.Components.PrincipalCurvatureComponent(),
@@ -1160,6 +1160,7 @@ internal static class Tests
         // the bake lands on Mite::A / Mite::B in the family colours for the application's viewport background
         Check("Mite Net preview hides the duplicate outputs; bake to layers Mite::A / Mite::B", NetPreviewAndBake());
         Check("Net Kinetics → Motion → Kinetic State (one moment of the motion)", KineticStateWire());
+        Check("Net Kinetics → Motion → Motion Envelope (strain, gaps, usable folds)", MotionEnvelopeWire());
         Check("Net Kinetics (Flatten + Deploy) → Motion → Kinetic State: the assembly on one axis, Stage output", KineticAssemblyWire());
         Check("Kinetic Supports / Drivers → Mechanism Modes and Net Kinetics (same as direct inputs)", KineticSetupWire());
         // Mode menus (ROADMAP B): the catalogue names live inputs of the right type and default
@@ -1262,6 +1263,47 @@ internal static class Tests
             return Expect(said, $"Net Kinetics' report names the two stages; got: {report.Split('\n').LastOrDefault()}")
                 && Expect(press, $"Fold −0.5 reads as the press half through, 90°; got Stage \"{stageHalf}\", angles {string.Join(", ", angHalf.Select(a => a.ToString("F1")))}")
                 && Expect(deployed, $"Fold 1 reads as the end of the deployment, 60°; got Stage \"{stageEnd}\", angles {string.Join(", ", angEnd.Select(a => a.ToString("F1")))}");
+        }
+        catch (System.Exception ex) { return Expect(false, "threw " + ex.Message); }
+    }
+
+    // Net Kinetics → Motion → Motion Envelope: the flat lattice (spacing 1) sheared from 90° to 60° with flat laths 0.3 wide:
+    // least gap sin 60° − 0.3 = 0.566 at Fold 1; with Clearance 0.6 the motion is usable up to sin θ = 0.9 (θ = 64.2°)
+    private static bool MotionEnvelopeWire()
+    {
+        try
+        {
+            var doc = new Grasshopper.Kernel.GH_Document();
+            var kin = new Mite.Grasshopper.Components.NetKineticsComponent();
+            var env = new Mite.Grasshopper.Components.MotionEnvelopeComponent();
+            doc.AddObject(kin, false); doc.AddObject(env, false);
+            var a = new Rhino.Geometry.Curve[3]; var b = new Rhino.Geometry.Curve[3];
+            for (int i = 0; i < 3; i++)
+            {
+                a[i] = new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(0, i, 0), new Rhino.Geometry.Point3d(2, i, 0));
+                b[i] = new Rhino.Geometry.LineCurve(new Rhino.Geometry.Point3d(i, 0, 0), new Rhino.Geometry.Point3d(i, 2, 0));
+            }
+            SetCurveList(kin, 0, a); SetCurveList(kin, 1, b);
+            SetPointList(kin, 2, new Rhino.Geometry.Point3d(0, 0, 0));
+            SetInputs(kin, (8, 10), (17, false), (18, 0.3), (19, 0.02), (27, 1), (28, 60.0), (29, 0.0));
+            env.Params.Input[0].AddSource(kin.Params.Output[18]);
+            kin.CollectData(); kin.ComputeData();
+            env.CollectData(); env.ComputeData();
+            foreach (var c in new Grasshopper.Kernel.GH_Component[] { kin, env })
+            {
+                var errors = c.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Error);
+                if (errors.Count > 0) return Expect(false, $"no error on {c.Name}: {errors[0]}");
+            }
+            var gaps = Numbers(env, 3);
+            double exact = System.Math.Sqrt(3) / 2 - 0.3;
+            bool open = gaps.Count == 6 && gaps.All(g => System.Math.Abs(g - exact) < 0.01) && Texts(env, 10).FirstOrDefault()?.Contains("the whole range") == true;
+            env.ExpireSolution(false);
+            SetInputs(env, (2, 0.6));
+            env.CollectData(); env.ComputeData();
+            bool stopped = Texts(env, 10).FirstOrDefault()?.Contains("Usable: Fold 0 … 0.") == true
+                && env.RuntimeMessages(Grasshopper.Kernel.GH_RuntimeMessageLevel.Warning).Count == 1;
+            return Expect(open, $"6 gaps of {exact:F3} and the whole range usable; got {string.Join(", ", gaps.Select(g => g.ToString("F3")))}")
+                && Expect(stopped, $"Clearance 0.6 ends the usable folds before 1, with one warning; got {Texts(env, 10).FirstOrDefault()}");
         }
         catch (System.Exception ex) { return Expect(false, "threw " + ex.Message); }
     }
@@ -1520,9 +1562,9 @@ internal static class Tests
         var comps = asm.GetTypes()
             .Where(t => !t.IsAbstract && typeof(Grasshopper.Kernel.GH_Component).IsAssignableFrom(t))
             .ToList();
-        if (comps.Count != 41)
+        if (comps.Count != 42)
         {
-            Console.WriteLine($"      expected 41 components, found {comps.Count}");
+            Console.WriteLine($"      expected 42 components, found {comps.Count}");
             return false;
         }
         var param = new Mite.Grasshopper.MiteNetParameter();

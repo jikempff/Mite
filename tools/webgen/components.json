@@ -5757,5 +5757,131 @@
     "default": null
    }
   ]
+ },
+ {
+  "file": "MotionEnvelopeComponent.cs",
+  "name": "Motion Envelope",
+  "nick": "Envelope",
+  "desc": "Checks a whole motion solved by Net Kinetics at once: wire its Motion output here. Per lath you get the peak strain over every state and the fold where it occurs, and the least clear gap to the next lath of its family — a scissor grid closes until neighbouring laths touch (a flat grid of spacing l and lath size w in the surface at sin θ = w / l). Usable lists the folds where every lath stays within MaxStrain and keeps the Clearance: the travel you can really use. Also the turn of every scissor (for the joint's hardware), the path of every joint and the box the net sweeps. A motion solved with Flatten and Deploy is checked from the press to the deployed net.",
+  "tab": "Kinetics",
+  "icon": "MotionEnvelope",
+  "guid": "8E1F5B0C-3D47-4A92-B6E8-2C9A70D41F35",
+  "inputs": [
+   {
+    "name": "Motion",
+    "nick": "Mo",
+    "type": "Generic",
+    "desc": "A solved motion: Net Kinetics' Motion output",
+    "access": "item",
+    "default": null
+   },
+   {
+    "name": "Range",
+    "nick": "Ra",
+    "type": "Interval",
+    "desc": "The folds to check (empty = the whole motion). A press before a deployment lies at −1 … 0",
+    "access": "item",
+    "default": null,
+    "optional": true
+   },
+   {
+    "name": "Clearance",
+    "nick": "Cl",
+    "type": "Number",
+    "desc": "Clear gap that laths of one family must keep, in model units (0 = they may touch): room for bolts, tolerances, fingers",
+    "access": "item",
+    "default": "0.0"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "LathUtil",
+    "nick": "Ul",
+    "type": "Number",
+    "desc": "Per lath: peak strain utilization over the motion (A laths first, then B; 1 = MaxStrain) — wire into Lath Preview",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "UtilFold",
+    "nick": "Uf",
+    "type": "Number",
+    "desc": "Per lath: the fold where that peak occurs — wire one into Kinetic State to see it",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "Governs",
+    "nick": "Go",
+    "type": "Text",
+    "desc": "Per lath: what strains it there — bending kn, bending kg or twist",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "Gap",
+    "nick": "Gp",
+    "type": "Number",
+    "desc": "Per lath: least clear gap to another lath of its family over the motion, in model units, with the section taken off (negative = they overlap by that much). NaN when there is none to compare; laths that share a joint are not compared",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "GapFold",
+    "nick": "Gf",
+    "type": "Number",
+    "desc": "Per lath: the fold where that gap occurs",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "Usable",
+    "nick": "Us",
+    "type": "Interval",
+    "desc": "The folds where every lath is within MaxStrain and keeps Clearance, one domain per stretch (empty = none)",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "Ok",
+    "nick": "Ok",
+    "type": "Boolean",
+    "desc": "True when the whole range is usable",
+    "access": "item",
+    "default": null
+   },
+   {
+    "name": "Angles",
+    "nick": "An",
+    "type": "Interval",
+    "desc": "Per joint: smallest to largest scissor angle in degrees, 0 … 180, followed past 90° — its length is the turn the joint must allow",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "Paths",
+    "nick": "Pa",
+    "type": "Curve",
+    "desc": "Per joint: the path it travels (null for a joint that stays where it is)",
+    "access": "list",
+    "default": null
+   },
+   {
+    "name": "Box",
+    "nick": "Bx",
+    "type": "Box",
+    "desc": "The box the net's centre lines sweep",
+    "access": "item",
+    "default": null
+   },
+   {
+    "name": "Report",
+    "nick": "R",
+    "type": "Text",
+    "desc": "Summary of the check",
+    "access": "item",
+    "default": null
+   }
+  ]
  }
 ]

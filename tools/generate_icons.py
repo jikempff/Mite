@@ -761,6 +761,16 @@ def icon_kinetic_state():
     finish(img, "KineticState")
 
 
+def icon_motion_envelope():
+    """A whole motion checked at once: the sheared scissor lattice inside the corners of the box it sweeps."""
+    img, d = canvas()
+    quad = [(5.0, 6.5), (13.5, 6.5), (19.0, 17.5), (10.5, 17.5)]
+    lattice(img, d, "white", 3, 3, nodes=True, quad=quad, famU="a", famV="b")
+    for x, y, sx, sy in ((2.5, 2.5, 1, 1), (21.5, 2.5, -1, 1), (21.5, 21.5, -1, -1), (2.5, 21.5, 1, -1)):
+        mark(d, [P(x + 4.5 * sx, y), P(x, y), P(x, y + 4.5 * sy)], 1.3)
+    finish(img, "MotionEnvelope")
+
+
 def icon_kinetic_supports():
     """How a net is held: the scissor lattice standing on two support triangles over a ground line."""
     img, d = canvas()
@@ -938,7 +948,7 @@ ALL = [icon_principal_curvature, icon_gaussian_curvature, icon_mean_curvature, i
        icon_agg_web, icon_web_propagation, icon_geodesic_net, icon_chebyshev_net, icon_conjugate_net, icon_geodesic_path, icon_net_trim,
        icon_mite_net, icon_mite_net_param, icon_lath_analysis, icon_gridshell_analysis, icon_net_distributions, icon_mesh_isocurves,
        icon_lath_sweep, icon_net_joints, icon_lath_unroll, icon_lath_strip, icon_lath_segment, icon_lath_preview,
-       icon_lath_labels, icon_flat_kit, icon_net_topology, icon_net_kinetics, icon_mechanism_modes, icon_kinetic_state, icon_kinetic_supports, icon_kinetic_drivers, icon_mesh_cleanup, icon_pull_to_mesh,
+       icon_lath_labels, icon_flat_kit, icon_net_topology, icon_net_kinetics, icon_mechanism_modes, icon_kinetic_state, icon_motion_envelope, icon_kinetic_supports, icon_kinetic_drivers, icon_mesh_cleanup, icon_pull_to_mesh,
        icon_mesh_colour_map, icon_tab]
 
 if __name__ == "__main__":

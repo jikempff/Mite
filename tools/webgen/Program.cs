@@ -1856,6 +1856,14 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         // numbers above; the slider plays the design-angle one, as the kit is meant to be deployed.
         var assembly = Mite.Core.Kinetics.KineticMotion.Sequence(ownNet, null, ("press", pressRes.States), ("deployment", ownRes.States));
         var (ownAligned, ownAlignRms, ownAlignMax) = Align(own);
+        {
+            // Motion Envelope on a motion the solver found: the whole assembly, upright strips 0.05 × 0.005
+            var kitMotion = Mite.Core.Kinetics.KineticMotion.Sequence(ownNet, new Mite.Core.Kinetics.KineticStrain.Options { Profile = new LathProfile(0.05, 0.005, true) }, ("press", pressRes.States), ("deployment", ownRes.States));
+            var kitWatch = System.Diagnostics.Stopwatch.StartNew();
+            var kitEnv = Mite.Core.Kinetics.KineticEnvelope.Analyze(kitMotion);
+            Console.WriteLine($"motion envelope, Enneper kit: {kitEnv.Folds.Length} states, {ownNet.Laths.Count} laths, {ownNet.Nodes.Length} nodes, {kitWatch.ElapsedMilliseconds} ms; util {kitEnv.LathUtilization.Max():F3}, gap {kitEnv.Gap.Min():F4}, turn {kitEnv.AngleMax.Zip(kitEnv.AngleMin, (a, b) => a - b).Where(d => !double.IsNaN(d)).Max():F1}, usable {string.Join(" ", kitEnv.Usable)}");
+            numbers["motionEnvelopeKit"] = new { states = kitEnv.Folds.Length, laths = ownNet.Laths.Count, spacing = R3(ownNet.Scale), util = R3(kitEnv.LathUtilization.Max()), gap = R3(kitEnv.Gap.Min()), gapStart = R3(kitEnv.Gap[0]), turn = R3(kitEnv.AngleMax.Zip(kitEnv.AngleMin, (a, b) => a - b).Where(d => !double.IsNaN(d)).Max()), usable = kitEnv.Usable.Select(u => new[] { u.from, u.to }).ToArray(), all = kitEnv.AllUsable };
+        }
         double Height(Mite.Core.Kinetics.ScissorNet.State s) => s.Nodes.Max(q => q.Z) - s.Nodes.Min(q => q.Z);
         var seqRows = new List<object>(); var seqScenes = new List<object>();
         for (int si = 0; si < assembly.States.Count; si++)
@@ -2005,6 +2013,45 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
             originalFolds = pressRun.Select(x => x.Fold).ToArray(), plainStage = plain.Stages[0].Name, plainStages = plain.Stages.Count, plainFirst = plain.Stages[0].FirstFold, plainLast = plain.Stages[0].LastFold,
         };
     }
+}
+
+// ---------- Motion Envelope: how far a motion can be used ----------
+{
+    // a flat lattice, spacing 1, flat laths 0.2 wide, closed from 90° to 5°: the gap is sin θ − 0.2 and the laths touch
+    // at θ = asin 0.2 (Hosseini et al. 2017, Eq. 1, for laths in two layers); 0.1 of clearance stops it at asin 0.3
+    const int en = 4; const double lathW = 0.2;
+    Vec3d[] Nodes(double deg) { double t = deg * Math.PI / 180; return Enumerable.Range(0, (en + 1) * (en + 1)).Select(k => new Vec3d(k / (en + 1) + (k % (en + 1)) * Math.Cos(t), (k % (en + 1)) * Math.Sin(t), 0)).ToArray(); }
+    var elaths = new List<int[]>();
+    for (int j = 0; j <= en; j++) elaths.Add(Enumerable.Range(0, en + 1).Select(i => i * (en + 1) + j).ToArray());
+    for (int i = 0; i <= en; i++) elaths.Add(Enumerable.Range(0, en + 1).Select(j => i * (en + 1) + j).ToArray());
+    var eup = Enumerable.Repeat(new Vec3d(0, 0, 1), (en + 1) * (en + 1)).ToArray();
+    var enet = new Mite.Core.Kinetics.ScissorNet(Nodes(90), elaths, en + 1, eup);
+    const int est = 86;
+    double Deg(double fold) => 90 - 85 * fold;
+    var emotion = new Mite.Core.Kinetics.KineticMotion(enet, Enumerable.Range(0, est).Select(k => new Mite.Core.Kinetics.ScissorNet.State { Fold = k / (est - 1.0), Nodes = Nodes(Deg(k / (est - 1.0))), Normals = eup }).ToList(),
+        new Mite.Core.Kinetics.KineticStrain.Options { Profile = new LathProfile(lathW, 0.02, false) });
+    var touch = Mite.Core.Kinetics.KineticEnvelope.Analyze(emotion);
+    var clear = Mite.Core.Kinetics.KineticEnvelope.Analyze(emotion, new Mite.Core.Kinetics.KineticEnvelope.Options { Clearance = 0.1 });
+    double gapErr = touch.Folds.Select((f, k) => (f, g: touch.Gap[k])).Where(x => x.g > 0).Max(x => Math.Abs(x.g - (Math.Sin(Deg(x.f) * Math.PI / 180) - lathW)));
+    // the inner edges of upright laths round a closed bundle, against the closed form
+    const double br = 0.2, bh = 0.1, bt = 0.01; const int bn = 12; double bphi = Math.PI / bn;
+    var bnorm = Enumerable.Range(0, 2 * bn).Select(k => new Vec3d(Math.Cos(2 * bphi * (k / 2)), Math.Sin(2 * bphi * (k / 2)), 0)).ToArray();
+    var bnode = bnorm.Select((q, k) => br * q + (k % 2) * new Vec3d(0, 0, 1)).ToArray();
+    var bnet = new Mite.Core.Kinetics.ScissorNet(bnode, Enumerable.Range(0, bn).Select(k => new[] { 2 * k, 2 * k + 1 }).ToList(), bn, bnorm);
+    var bundle = Mite.Core.Kinetics.KineticEnvelope.Analyze(new Mite.Core.Kinetics.KineticMotion(bnet, new[] { new Mite.Core.Kinetics.ScissorNet.State { Nodes = bnode, Normals = bnorm } }, new Mite.Core.Kinetics.KineticStrain.Options { Profile = new LathProfile(bh, bt, true) }));
+    numbers["motionEnvelope"] = new
+    {
+        touchDeg = Deg(touch.Usable[0].to), touchExact = Math.Asin(lathW) * 180 / Math.PI, clearDeg = Deg(clear.Usable[0].to), clearExact = Math.Asin(lathW + 0.1) * 180 / Math.PI,
+        stretches = touch.Usable.Count, gapErr, bundleGap = bundle.Gap[0], bundleExact = 2 * (br - 0.5 * bh) * Math.Sin(bphi) - bt * Math.Cos(bphi), bundleParallel = 2 * br * Math.Sin(bphi) - bt,
+    };
+    object EnvScene(double fold)
+    {
+        var s = emotion.At(fold); double hw = 0.5 * lathW;
+        Vec3d[] Strip(int[] lath) { var a = s.Nodes[lath[0]]; var b = s.Nodes[lath[lath.Length - 1]]; var side = hw * Vec3d.Cross(new Vec3d(0, 0, 1), (b - a).Normalized()); return new[] { a + side, b + side, b - side, a - side, a + side }; }
+        return new { a = elaths.Take(en + 1).Select(l => Line(Strip(l))).ToArray(), b = elaths.Skip(en + 1).Select(l => Line(Strip(l))).ToArray(),
+            paths = touch.Paths.Where((_, v) => v % (en + 1) == en).Select(p => Line(p)).ToArray(), deg = R3(Deg(fold)), gap = R3(Math.Sin(Deg(fold) * Math.PI / 180) - lathW) };
+    }
+    scenes["motionEnvelope"] = new Dictionary<string, object> { ["open"] = EnvScene(0.35), ["clear"] = EnvScene(clear.Usable[0].to), ["touch"] = EnvScene(touch.Usable[0].to) };
 }
 
 // ---------- Kinetic Supports / Kinetic Drivers: supports and drivers as one wire ----------

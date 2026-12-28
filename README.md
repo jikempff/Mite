@@ -62,6 +62,7 @@ Open-source C# toolkit for mesh curvature analysis, form finding, gridshell net 
 - **Net Kinetics** — moves a scissor-jointed asymptotic net as a mechanism (Schikore, Schling, Oberbichler & Bauer 2020; Wan, Crolla & Schling 2025): constant joint spacing along the laths, laths perpendicular to the moving surface normal, rest bend kept with a chosen stiffness; driven by fixed / sliding supports, moved points or actuator cables, with a `Fold` slider and per-state drift / deviation / miss diagnostics. Every state is read elastically: bending and twist utilization of the lath section, strain energy Π = ½∫(GJτ² + EIκ²) ds, the natural (least-energy) state along the motion, and the strain envelope — each lath's peak over the whole motion, where it occurs and whether bending or twist governs (coloured per state in the web app). It also gives the force the drivers need in every state, where a cable would hang slack, and the folds where the net holds itself. Exact on the doubly ruled hyperboloid grid (1e-12), settles traced nets in one step
 - **Kinetic Supports** / **Kinetic Drivers** — how a scissor net is held (fixed and sliding points) and what moves it (points moved to targets, cables to lengths), each as one wire; the points snap to the nearest joints of whichever net they are wired into, so one setup feeds Mechanism Modes and Net Kinetics alike (appended `Supports` / `Drivers` inputs; the components' own inputs keep working and the setup's points join them)
 - **Mechanism Modes** — how a scissor net can move before any driver is set: its softest motions with their first-order cost against the net's mean stiffness, which of them are mechanisms (cost nothing), each drawn displaced; supports remove them (a hyperboloid grid has one, held along a ring none, a flat lattice of straight rods two: shear and hypar twist)
+- **Motion Envelope** — a whole solved motion checked at once: each lath's peak strain and least gap to its neighbours with the folds where they occur, the turn of every scissor, the paths of the joints, and `Usable`, the folds where nothing exceeds MaxStrain or touches
 - **Kinetic State** — one moment of a solved motion: Net Kinetics' Motion output read at any fold — laths, joints, angles, strain and energy, a Mite Net to pass on — exact at solved states, a second-order chord between them with its joint drift reported; a motion solved with Flatten and Deploy is the whole assembly on one axis (the press at −1 … 0, the deployment at 0 … 1) and `Stage` names the operation
 
 ### Utilities
@@ -79,7 +80,7 @@ Runtime messages say what was measured, why it matters and what to change, with 
 | Project | Target | Description |
 |---------|--------|-------------|
 | `Mite.Core` | net10.0 + net48 | Core library, no Rhino dependency |
-| `Mite.Grasshopper` | net48 | Grasshopper plugin (41 components) |
+| `Mite.Grasshopper` | net48 | Grasshopper plugin (42 components) |
 | `Mite.Tests` | net10.0 | Unit tests against analytic surfaces |
 
 ## Install
@@ -149,7 +150,7 @@ Components appear under the **Mite** tab:
 - **Gridshells** — Asymptotic Web, AGG Web, Web Propagation, Asymptotic Net, Geodesic Net, Chebyshev Net, Conjugate Net, Geodesic Path, Net Trim, Mite Net
 - **Analysis** — Lath Analysis, Gridshell Analysis, Net Distributions, Mesh Isocurves
 - **Fabrication** — Lath Sweep, Net Joints, Lath Unroll, Lath Strip, Lath Segment, Lath Labels, Lath Preview, Flat Kit, Net Topology
-- **Kinetics** — Net Kinetics, Kinetic Supports, Kinetic Drivers, Mechanism Modes, Kinetic State
+- **Kinetics** — Net Kinetics, Kinetic Supports, Kinetic Drivers, Mechanism Modes, Kinetic State, Motion Envelope
 - **Util** — Mesh Cleanup, Pull To Mesh, Mesh Colour Map
 
 The Gridshells panel also holds the **Mite Net** parameter, the one wire that carries a net's surface, both families and their profiles.
@@ -171,6 +172,9 @@ component: the net output of the tracing component carries the surface and both 
 a **Mite Net** in between adds the lath profile for all of them.
 
 ## Changelog
+
+### Unreleased
+- **New component Motion Envelope (Mite > Kinetics): how far a motion can really be used** (core `Kinetics/KineticEnvelope`, additions only; no existing input or output changed). Wire Net Kinetics' `Motion` in. Per lath: the peak strain over the motion and the least clear gap to the next lath of its family, with the folds where they occur. A scissor grid closes until neighbouring laths touch, as a woven fabric locks in shear (Hosseini et al. 2017): a flat grid of spacing l and lath size w in the surface at sin θ = w / l. `Usable` lists the folds within MaxStrain and `Clearance`; also the turn of every scissor, the joints' paths and the box the net sweeps. Checked on the closing lattice (locks at 11.5374°, exact 11.5370°, with 1° steps), on the rods of the hyperboloid grid (gap to 4e-16) and on upright laths round a bundle, whose inner edges meet first.
 
 ### 1.8.0
 - **Net Kinetics says what its drivers have to pull** (core `Kinetics/KineticDrive`, additions only; `Force` and `Balance` outputs appended). `Force` is the slope of the energy (strain energy, plus self-weight when Density is set) over the drivers' total stroke — Castigliano's first theorem along the motion — in N per cable or moved point, or N·m per scissor with Deploy 1. Positive: the net resists; negative: it runs ahead and has to be held back, and a remark says in how many states a cable would hang slack. `Balance` lists the folds where the net holds itself, the Report which are stable and which are snap-through points, the peak force each way and the work. Checked against the hyperboloid's closed form: 0.14 % off with 40 steps, 1.9 % with 10 (second order). Several drivers are taken to share one force, exact when a symmetry maps them onto each other; joint friction is not included.
