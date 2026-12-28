@@ -31,7 +31,7 @@ namespace Mite.Core.Kinetics;
 /// On a curved net the gap is read directly: at the nearest points of two
 /// laths' centre lines, the distance of their two rectangular sections, each
 /// standing along its own surface normal, in the plane square to the laths
-/// (separating axes, then corner to face; negative = the depth of the overlap).
+/// (separating axes, then corner to face; negative = the overlap, sideways).
 /// So upright laths round a closed bundle, which stand like spokes, meet at
 /// their inner edges first. It is exact where the two laths run parallel and
 /// close where they nearly do; a round or custom section counts as its box.
@@ -227,7 +227,8 @@ public static class KineticEnvelope
     /// <summary>
     /// Clear gap of two laths whose nearest centre-line points differ by d: the distance of their two sections, each
     /// across × along in its own frame, in the plane square to both laths, joined with what d has along them. Overlapping
-    /// sections give minus the depth of the overlap (the least separating-axis distance).
+    /// sections give minus the depth of the overlap sideways, in the surface: the laths of a family share a layer, and the
+    /// depth over a thin lath's thickness would stop growing at once and spoil the interpolated limit of the usable folds.
     /// </summary>
     private static double SectionGap(Vec3d d, Vec3d ta, Vec3d tb, Vec3d na, Vec3d nb, double across, double along)
     {
@@ -246,11 +247,10 @@ public static class KineticEnvelope
         var (ga, ua) = Frame(na); var (gb, ub) = Frame(nb);
         double hg = 0.5 * across, hn = 0.5 * along;
         // separating axes of two rectangles: the four edge directions
-        double apart = double.NegativeInfinity;
-        foreach (var axis in new[] { ga, ua, gb, ub })
-            apart = Math.Max(apart, Math.Abs(Vec3d.Dot(d, axis))
-                - hg * (Math.Abs(Vec3d.Dot(ga, axis)) + Math.Abs(Vec3d.Dot(gb, axis))) - hn * (Math.Abs(Vec3d.Dot(ua, axis)) + Math.Abs(Vec3d.Dot(ub, axis))));
-        if (apart <= 0) return x > 0 ? x : apart;
+        double Apart(Vec3d axis) => Math.Abs(Vec3d.Dot(d, axis))
+            - hg * (Math.Abs(Vec3d.Dot(ga, axis)) + Math.Abs(Vec3d.Dot(gb, axis))) - hn * (Math.Abs(Vec3d.Dot(ua, axis)) + Math.Abs(Vec3d.Dot(ub, axis)));
+        double sideways = Math.Max(Apart(ga), Apart(gb));
+        if (Math.Max(sideways, Math.Max(Apart(ua), Apart(ub))) <= 0) return x > 0 ? x : sideways;
         // apart: the nearest points of two convex polygons include a corner of one of them
         double Corners(Vec3d offset, Vec3d g1, Vec3d n1, Vec3d g2, Vec3d n2)
         {

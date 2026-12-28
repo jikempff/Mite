@@ -2554,6 +2554,9 @@ Plan
       bundle. Upright laths stand there like spokes and their inner edges meet
       first (12 laths 0.1 × 0.01 on radius 0.2: 0.068, not 0.094), so the two
       sections are measured each along its own normal.
+      Overlap is measured sideways, not over the lath's thickness: capped there,
+      it pulled the interpolated limit of a thin lath past contact (11.24°
+      instead of 11.54°).
       Open: peaks and gaps are read at the solved states only; laths of one
       family that share a joint (the rays of a flat point) are skipped; lath
       offset from the surface (`Align`) and the joints' hardware are not

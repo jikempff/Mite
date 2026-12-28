@@ -51,8 +51,7 @@ public class KineticEnvelopeTests
         for (int deg = 90; deg >= 5; deg -= 5)
         {
             var r = KineticEnvelope.Analyze(LatticeMotion(deg, deg, 1, profile));
-            // once the laths overlap the depth is the least way out: sideways, or over the lath's height
-            double exact = Math.Max(Math.Sin(deg * Math.PI / 180) - inSurface, -(upright ? 0.2 : 0.05));
+            double exact = Math.Sin(deg * Math.PI / 180) - inSurface;    // negative once they overlap
             Assert.All(r.LathGap, g => Assert.Equal(exact, g, 10));
             Assert.All(r.LathGapWith.Select((w, l) => (w, l)), x => Assert.Equal(1, Math.Abs(x.w - x.l)));   // the lath next to it
         }
@@ -75,7 +74,40 @@ public class KineticEnvelopeTests
         _out.WriteLine($"locks at {touch:F5}° (exact {Math.Asin(0.2) * 180 / Math.PI:F5}°), with clearance {clear:F5}° (exact {Math.Asin(0.3) * 180 / Math.PI:F5}°)");
         Assert.Equal(Math.Asin(0.2) * 180 / Math.PI, touch, 2);
         Assert.Equal(Math.Asin(0.3) * 180 / Math.PI, clear, 2);
-        Assert.Equal(-0.05, KineticEnvelope.Analyze(m).Gap.Last(), 10);    // past it: the overlap, here the laths' thickness
+        Assert.Equal(Math.Sin(2 * Math.PI / 180) - 0.2, KineticEnvelope.Analyze(m).Gap.Last(), 10);    // past it: the overlap, sideways
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.0005)]    // a very thin lath must not push the limit towards the next state
+    public void FlatLattice_LocksAtTheSameAngle_HoweverThinTheLath(double thickness)
+    {
+        // coarse 8° steps: contact at asin 0.2 = 11.537° lies between the states at 18° and 10°
+        var r = KineticEnvelope.Analyze(LatticeMotion(90, 10, 11, new LathProfile(0.2, thickness, false)));
+        double deg = 90 - 80 * Assert.Single(r.Usable).to;
+        _out.WriteLine($"thickness {thickness}: locks at {deg:F4}°");
+        Assert.InRange(deg, 11.537, 11.60);
+    }
+
+    [Fact]
+    public void ThinLattice_MovedByTheSolver_LocksWhereTheLathsTouch()
+    {
+        // the whole chain: a square lattice sheared by its scissors from 90° to 10° (an exact mechanism in its plane)
+        var laths = LatticeMotion(90, 90, 1, null).Net.Laths;
+        var net = new ScissorNet(Lattice(Math.PI / 2), laths, M + 1);
+        var opt = new ScissorNet.Options { Fixed = new[] { 0 }, Steps = 10 };
+        net = net.DeployFromFlat(opt, 0, new Vec3d(0, 0, 1), 10 * Math.PI / 180, 0, out _);
+        var res = net.Solve(opt);
+        var motion = new KineticMotion(net, res.States, new KineticStrain.Options { Profile = new LathProfile(0.2, 0.02, false) });
+        double AngleAt(double clearance)
+        {
+            var r = KineticEnvelope.Analyze(motion, new KineticEnvelope.Options { Clearance = clearance });
+            return net.CrossingAngles(motion.At(Assert.Single(r.Usable).to)).Where(a => !double.IsNaN(a)).Average();
+        }
+        double touch = AngleAt(0), clear = AngleAt(0.1);
+        _out.WriteLine($"solved lattice: laths touch at {touch:F3}°, 0.1 apart at {clear:F3}°");
+        Assert.InRange(touch, 11.4, 11.7);
+        Assert.InRange(clear, 17.3, 17.6);
     }
 
     [Fact]
