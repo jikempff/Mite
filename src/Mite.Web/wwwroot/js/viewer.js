@@ -76,7 +76,7 @@ export class Viewer {
 
     this._bindPointer();
     const ro = new ResizeObserver(() => this.resize());
-    ro.observe(canvas.parentElement);
+    ro.observe(this.canvas);
     this.resize();
     this.renderer.setAnimationLoop(() => this.render());
   }
@@ -125,8 +125,7 @@ export class Viewer {
   }
 
   resize() {
-    const el = this.canvas.parentElement;
-    const w = el.clientWidth, h = el.clientHeight;
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -240,8 +239,9 @@ export class Viewer {
 
   /** Distance at which a sphere of radius r fills the view: the narrower of the two angles decides, so a portrait phone shows the whole shape. */
   _fitDistance(r) {
-    const half = (this.camera.fov * Math.PI) / 360;
-    return r / Math.sin(Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect))) * 1.05;
+    const h = this.canvas.clientHeight || 1, free = this.camera.aspect > 2 ? 1 : Math.max(0.7, 1 - 56 / h); // clear of the name above and the buttons below; on a wide, low view they stand beside it
+    const tall = Math.tan((this.camera.fov * Math.PI) / 360), half = Math.atan(tall * free);
+    return r / Math.sin(Math.min(half, Math.atan(tall * this.camera.aspect))) * 1.05;
   }
 
   /** The fitted view of the current mesh as getCamera() would give it, without moving the camera. */

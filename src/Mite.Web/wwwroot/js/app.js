@@ -207,9 +207,9 @@ async function applyShapeInner(gen, light) {
   if (!light) S.fitted = surface;
   S.viewer.setMesh(S.vertices, S.triangles, { fit });
   if (S.shape === 'loft') S.viewer.setHandles(S.loft.flatControls(), 0.012 * S.size); else S.viewer.clearHandles();
-  $('mesh-stats').innerHTML = `<b>${stats.vertices}</b> vertices, <b>${stats.faces}</b> triangles, avg edge <b>${fmt(stats.avgEdge)}</b>, border vertices <b>${stats.boundaryVertices}</b>` +
+  $('mesh-stats').innerHTML = `<b>${stats.vertices}</b> vertices, <b>${stats.faces}</b> triangles, size <b>${fmt(S.size, 2)}</b>, avg edge <b>${fmt(stats.avgEdge)}</b>, border vertices <b>${stats.boundaryVertices}</b>` +
     (stats.welded ? `, welded <b>${stats.welded}</b>` : '') + (stats.removedFaces ? `, removed <b>${stats.removedFaces}</b> faces` : '') + `, ${stats.ms} ms`;
-  $('hud-shape').textContent = `${SHAPES[S.shape].name}, ${stats.vertices} v, size ${fmt(S.size, 2)}`;
+  $('hud-shape').textContent = SHAPES[S.shape].name;
   S.curv = null; S.lath = null; S.selected = null; S.netData = null; S.lathUtil = null; S.aag = null; S.picked = [];
   dropResults(); showPicked(); S.viewer.clearOverlay('sweepAll');
   S.viewer.clearCurves(); S.viewer.clearOverlay('ends'); S.viewer.clearOverlay('seed');
@@ -378,7 +378,7 @@ async function traceNet() {
   clearNetDecor();
   if (S.net === 'none') {
     v.clearCurves(); v.clearOverlay('ends'); S.netData = null;
-    $('net-stats').textContent = ''; $('net-warn').classList.add('hidden'); $('hud-net').textContent = ''; $('quality').classList.add('hidden'); $('spacing-count').textContent = '';
+    $('net-stats').textContent = ''; $('net-warn').classList.add('hidden'); $('hud-shape').textContent = SHAPES[S.shape].name; $('quality').classList.add('hidden'); $('spacing-count').textContent = '';
     $('end-legend')?.classList.add('hidden');
     await updateSeedHandle(); updateRecipe(); return;
   }
@@ -404,7 +404,7 @@ async function traceNet() {
     const warns = [...d.warnings, ...(d.web?.notes || [])];
     $('net-warn').textContent = warns.join(' ');
     $('net-warn').classList.toggle('hidden', warns.length === 0);
-    $('hud-net').textContent = `${S.net}${d.web ? ' web' : ''}, ${d.countA + d.countB} laths, ${d.ms} ms`;
+    $('hud-shape').textContent = `${SHAPES[S.shape].name}, ${d.countA + d.countB} laths`;
     drawQuality(d, closed);
     await updateSeedHandle();
     showNetParams();
@@ -1578,7 +1578,7 @@ async function main() {
   S.kernel = new Kernel();
   S.kernel.onWorking = working;
   const info = await S.kernel.boot(bootProgress);
-  $('version').textContent = info.version + ', wasm worker, boot ' + info.bootMs + ' ms';
+  $('version').textContent = info.version.replace(/^Mite\.Core (\d+\.\d+\.\d+).*$/, '$1'); $('version').title = info.version + ', wasm worker, boot ' + info.bootMs + ' ms';
   $('boot').classList.add('hidden');
 
   // cancel: kill the worker and reboot, then reload the current shape
@@ -1812,7 +1812,11 @@ async function main() {
     else refresh(e.target.closest('.block')?.id.replace(/-block$/, '').replace('kinetics', 'motion'));
   });
   S.viewer.controls.addEventListener('end', remember);
-  $('gl').addEventListener('pointerup', () => { record(); remember(); $('stage').classList.add('used'); });
+  $('gl').addEventListener('pointerup', () => { record(); remember(); });
+  const help = (open) => { $('help').classList.toggle('hidden', !open); $('help-open').setAttribute('aria-expanded', open); };
+  $('help-open').addEventListener('click', () => help($('help').classList.contains('hidden')));
+  window.addEventListener('pointerdown', (e) => { if (!e.target.closest('#help, #help-open')) help(false); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') help(false); });
   $('examples').addEventListener('click', (e) => {
     const i = [...$('examples').children].indexOf(e.target.closest('button'));
     if (i >= 0) openDesign(EXAMPLES[i].hash);

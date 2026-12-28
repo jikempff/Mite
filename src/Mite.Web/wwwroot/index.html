@@ -21,8 +21,8 @@
 <body>
 <header class="top">
   <a class="brand" href="../" title="kempff/seleme">kempff/seleme</a>
-  <span class="sep">/</span>
-  <img class="mark" src="icons/Mite_Tab.png" alt="" width="20" height="20"><h1 class="title">mite <em>interactive</em></h1>
+  <span class="sep">+</span>
+  <img class="mark" src="icons/Mite_Tab.png" alt="" width="20" height="20"><h1 class="title">mite</h1>
   <span id="version" class="pill">loading…</span>
   <nav class="links">
     <a href="https://www.food4rhino.com/en/app/mite" target="_blank" rel="noopener">Grasshopper plugin</a>
@@ -41,16 +41,17 @@
       <div id="legend" class="legend hidden"><span id="legend-min"></span><i id="legend-bar"></i><span id="legend-max"></span><b id="legend-title"></b></div>
       <div id="ulegend" class="legend hidden"><span>0</span><i id="ulegend-bar"></i><span>1.3+</span><b><span id="ulegend-title">lath utilization (1 = limit)</span><span id="ulegend-old" class="hidden">, out of date</span></b></div>
       <div id="clegend" class="legend hidden"><span id="clegend-min">45°</span><i id="clegend-bar"></i><span id="clegend-max">135°</span><b id="clegend-title">shear angle (90° = square cell, black = locked)</b></div>
-      <div class="hint keys" id="keys">arrows turn, shift + arrows move, + and − zoom, home fits, n and p step through the laths, esc lets go</div>
-      <div class="hint touch">one finger orbits, two fingers pan and zoom, tap a curve, press and hold the surface to move the seed</div>
-      <div class="hint mouse">drag orbit, right-drag pan, scroll zoom, hover / click a curve, shift-click the surface to move the seed, drag the green knob to turn the seed direction</div>
     </div>
-    <div class="hud hud-tr" id="hud-net"></div>
+    <div id="help" class="help hidden" role="region" aria-label="Controls">
+      <dl class="mouse"><dt>drag</dt><dd>turn</dd><dt>right-drag</dt><dd>pan</dd><dt>scroll</dt><dd>zoom</dd><dt>click a curve</dt><dd>see its lath</dd><dt>shift-click the surface</dt><dd>move the seed</dd><dt>drag the green knob</dt><dd>turn the seed</dd></dl>
+      <dl class="touch"><dt>one finger</dt><dd>turn</dd><dt>two fingers</dt><dd>pan and zoom</dd><dt>tap a curve</dt><dd>see its lath</dd><dt>hold the surface</dt><dd>move the seed</dd></dl>
+      <dl class="keys" id="keys"><dt>arrows</dt><dd>turn</dd><dt>shift + arrows</dt><dd>pan</dd><dt>+ and −</dt><dd>zoom</dd><dt>home</dt><dd>fit</dd><dt>n and p</dt><dd>next and previous lath</dd><dt>esc</dt><dd>let go</dd></dl>
+    </div>
     <div id="shown" class="shown hidden" role="group" aria-label="Shown on the model"></div>
     <div class="steps" role="group" aria-label="Undo and redo"><button id="undo" disabled aria-label="Undo"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7"/></svg></button><button id="redo" disabled aria-label="Redo"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13.5 6.5H6a3.5 3.5 0 0 0 0 7h3"/></svg></button></div>
     <div id="said" class="said" role="status"></div>
     <div id="model-says" class="unseen" role="status"></div>
-    <div class="cam"><button data-view="iso" title="Isometric (f)">iso</button><button data-view="top" title="Top">top</button><button data-view="front" title="Front">front</button><button data-view="side" title="Side">side</button></div>
+    <div class="cam"><button data-view="iso" title="Isometric (f)">iso</button><button data-view="top" title="Top">top</button><button data-view="front" title="Front">front</button><button data-view="side" title="Side">side</button><button id="help-open" title="Controls" aria-label="Controls" aria-expanded="false" aria-controls="help">?</button></div>
     <div id="drop" class="drop hidden">Drop an .obj / .stl / .ply</div>
     <div id="busy" class="busy hidden"><span></span><em id="busy-text" role="status">computing…</em><button id="cancel" class="ghost small" title="Stop and restart the kernel">stop</button></div>
     <div id="boot" class="boot"><div class="boot-card"><h1>Mite</h1><p>Loading the geometry kernel (≈2 MB, once)…</p><div class="bar"><i id="boot-bar"></i></div><small id="boot-text"></small></div></div>

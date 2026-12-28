@@ -28,9 +28,8 @@ button, input, select { font: inherit; color: inherit; }
 
 .top { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
 .brand { text-decoration: none; font-weight: 500; letter-spacing: 0.04em; }
-.sep { color: var(--faint-text); }
+.sep { color: var(--ink); }
 .title { margin: 0; font: inherit; }
-.title em { font-style: normal; color: var(--muted-text); }
 .pill { font: 11px var(--mono); letter-spacing: 0.03em; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted-text); }
 .links { margin-left: auto; display: flex; gap: 14px; align-items: center; font-size: 13px; }
 .links a { color: var(--muted-text); text-decoration: none; }
@@ -44,9 +43,7 @@ button, input, select { font: inherit; color: inherit; }
 #gl { width: 100%; height: 100%; display: block; }
 .hud { position: absolute; font: 12px/1.4 var(--mono); letter-spacing: 0.02em; color: var(--muted-text); pointer-events: none; }
 .hud-tl { top: 12px; left: 14px; }
-.hud-tr { top: 12px; right: 14px; text-align: right; }
 .hud-bl { bottom: 10px; left: 14px; right: 300px; display: flex; flex-direction: column; gap: 6px; }
-.hint { color: var(--faint-text); }
 /* colour-bar legends in the viewport (scoped: the panel's marker legend below shares the class and used to shrink this bar to 9 px) */
 .hud-bl .legend { display: inline-flex; align-items: center; gap: 8px; pointer-events: none; }
 .hud-bl .legend i { display: inline-block; position: relative; width: 200px; height: 8px; border-radius: 3px; border: 1px solid var(--line); margin: 0; }
@@ -148,7 +145,7 @@ button, input, select { font: inherit; color: inherit; }
 .shown button.old::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--warn); vertical-align: middle; }
 .shown button.on { background: var(--ink); color: var(--bg); }
 /* undo and redo, beside the views; what they did is said just above them */
-.steps { position: absolute; right: 214px; bottom: 10px; display: flex; gap: 4px; }
+.steps { position: absolute; right: 246px; bottom: 10px; display: flex; gap: 4px; }
 .steps button { display: grid; place-items: center; width: 30px; height: 24px; padding: 0; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; cursor: pointer; }
 .steps button:hover:not(:disabled) { border-color: var(--muted); }
 .steps button:disabled { color: var(--faint-text); opacity: 0.55; cursor: default; }
@@ -210,15 +207,20 @@ button, input, select { font: inherit; color: inherit; }
 .sections button:hover { color: var(--ink); }
 .sections button.on { color: var(--ink); font-weight: 500; background: var(--surface2); }
 .block { scroll-margin-top: 66px; }
-.hint.touch, .hint.keys { display: none; }
+/* the controls, behind the ? beside the views, so nothing is written over the model */
+.help { position: absolute; right: 14px; bottom: 44px; max-width: calc(100% - 28px); max-height: calc(100% - 56px); overflow: auto; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 12px; line-height: 1.7; z-index: 2; }
+.help dl { display: grid; grid-template-columns: auto auto; gap: 0 20px; margin: 0; }
+.help dl + .keys { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.help dt { color: var(--ink); }
+.help dd { margin: 0; color: var(--muted-text); }
+.help .touch { display: none; }
+#help-open[aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 #gl:focus { outline: none; }
 #gl:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
-.stage:has(#gl:focus-visible) .hint { display: none; }
-.stage:has(#gl:focus-visible) .hint.keys { display: block; opacity: 1; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #share { min-width: 76px; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (hover: none) and (pointer: coarse) { .stage:not(:has(#gl:focus-visible)) .hint.touch { display: block; } .hint.mouse { display: none; } }
+@media (hover: none) and (pointer: coarse) { .help .touch { display: grid; } .help .mouse, .help .keys { display: none; } }
 
 /* phone and narrow windows: the model stays on screen while the controls scroll under it */
 @media (max-width: 860px) {
@@ -233,16 +235,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .sections::-webkit-scrollbar { display: none; }
   .sections button { padding: 7px 9px; font-size: 13px; }
   .block { scroll-margin-top: calc(var(--stage-h) + 50px); }
-  .links a, .pill, .title em { display: none; }
-  .hud-tr { top: 30px; left: 14px; right: auto; text-align: left; }
-  .hud-hover { top: 48px; right: 14px; }
-  .hud-bl { bottom: 40px; right: 14px; }
-  .stage .hint { transition: opacity 0.4s; }
-  .stage.used .hint { opacity: 0; } /* read once, then out of the way of the model */
+  .links a, .pill { display: none; }
+  .hud-hover { top: 46px; right: 14px; }
+  .hud-bl .legend { margin: 0; }
+  .hud-bl #ulegend, .hud-bl #ulegend:has(i em) { margin: 0; padding: 0 0 12px; background: none; }
+  .hud-bl .legend:has(i em) { padding-bottom: 12px; }
+  .help { right: auto; left: 14px; bottom: 48px; }
   .cam { bottom: 8px; left: 14px; right: auto; }
   .chips button, .chips.small button { padding: 7px 12px; font-size: 13px; }
   .cam button { padding: 5px 11px; }
-  .shown { top: 52px; right: auto; left: 12px; }
+  .shown { top: 8px; right: auto; left: 12px; }
+  .stage:has(.shown:not(.hidden)) .hud-tl { display: none; } /* the switch takes the name's place */
   .shown button { padding: 6px 12px; font-size: 13px; }
   .steps { right: 14px; bottom: 8px; }
   .steps button { width: 44px; height: 32px; }
@@ -251,4 +254,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .chk { min-height: 32px; }
   .row.slider { min-height: 34px; }
   .row select, .num { font-size: 16px; } /* below 16 px iOS zooms the page on focus */
+}
+/* upright phone: the colour bars get a strip of their own under the drawing */
+@media (max-width: 860px) and (min-height: 501px) {
+  .stage { display: flex; flex-direction: column; }
+  #gl { flex: 1; min-height: 0; height: 0; }
+  .hud-bl { position: static; padding: 4px 14px 44px; gap: 4px; }
+  .hud-bl:not(:has(.legend:not(.hidden))) { display: none; }
+  .hud-bl .legend { flex-wrap: wrap; row-gap: 2px; }
+  .hud-bl .legend i { flex: 0 1 200px; }
+  .hud-bl #ulegend b, .hud-bl #clegend b { order: -1; flex-basis: 100%; margin: 0; }
+}
+/* phone on its side: the colour bars stand to the right of the drawing */
+@media (max-width: 860px) and (max-height: 500px) {
+  .help { padding: 7px 14px; line-height: 1.6; }
+  .hud-bl { left: auto; right: 14px; top: 10px; bottom: auto; width: 270px; gap: 4px; }
+  .hud-bl .legend { flex-wrap: wrap; row-gap: 2px; line-height: 1.35; }
+  .hud-bl .legend i { flex: 0 1 170px; }
+  .hud-bl #ulegend b, .hud-bl #clegend b { order: -1; flex-basis: 100%; margin: 0; }
 }

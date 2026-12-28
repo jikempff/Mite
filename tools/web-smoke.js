@@ -466,11 +466,22 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const ph = await phone.newPage(); ph.on('pageerror', (e) => errors.push(e.message));
   await ph.goto(`${base}/index.html?v=${Date.now()}`);
   await ph.waitForFunction(() => window.__mite?.netData && document.getElementById('busy').classList.contains('hidden'), null, { timeout: 180000 });
+  await ph.tap('#help-open');
   const lay = await ph.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect(), hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    return { over: document.documentElement.scrollWidth - innerWidth, hud: hit(r('.hud-tl'), r('.hud-tr')), cam: hit(r('.cam'), r('.hint.touch')), head: document.querySelector('.top').scrollHeight, touch: r('.hint.touch').height > 0 && r('.hint.mouse').height === 0 };
+    return { over: document.documentElement.scrollWidth - innerWidth, hud: hit(r('.hud-tl'), r('#help')), cam: hit(r('.cam'), r('#help')) || hit(r('.cam'), r('.steps')), head: document.querySelector('.top').scrollHeight, touch: r('.help .touch').height > 0 && r('.help .mouse').height === 0 };
   });
-  check(lay.over <= 0 && !lay.hud && !lay.cam && lay.head <= 45 && lay.touch, `phone: no overflow, no overlapping labels, touch hints (${JSON.stringify(lay)})`);
+  check(lay.over <= 0 && !lay.hud && !lay.cam && lay.head <= 45 && lay.touch, `phone: no overflow, no overlapping labels, touch controls behind the ? (${JSON.stringify(lay)})`);
+  await ph.tap('#help-open');
+  check(await ph.evaluate(() => document.getElementById('help').classList.contains('hidden')), 'phone: the ? closes the controls again');
+  const bars = await ph.evaluate(async () => {
+    const b = [...document.querySelectorAll('#analysis-block button')], tap = (t) => b.find((x) => x.textContent === t).click(), wait = () => new Promise((r) => setTimeout(r, 600));
+    tap('Gaussian K'); await wait();
+    const c = document.getElementById('gl'), r = c.getBoundingClientRect(), l = document.getElementById('legend').getBoundingClientRect();
+    const out = { under: l.top >= r.bottom - 1, stretch: +((c.width / c.height) / (r.width / r.height)).toFixed(3) };
+    tap('Shaded'); await wait(); return out;
+  });
+  check(bars.under && Math.abs(bars.stretch - 1) < 0.02, `phone: the colour bar stands under the drawing, which keeps its proportions (${JSON.stringify(bars)})`);
   const cdp = await phone.newCDPSession(ph);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 235, y: 235 }] });
   await ph.waitForTimeout(800);
