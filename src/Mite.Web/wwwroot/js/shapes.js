@@ -62,7 +62,7 @@ export const SHAPES = {
     note: 'Elliptic caps and anticlastic saddles separated by K = 0 lines where asymptotic curves fade out.' },
   loft: { name: 'Free-form loft', cls: 'free', formula: ['Catmull–Rom through 4 × 6 points — drag them'], params: [],
     note: 'Drag the control points in the viewport; the surface, its curvature and the current net follow.' },
-  file: { name: 'Your mesh', cls: 'free', formula: ['.obj  ·  .stl  ·  .ply'], params: [],
+  file: { name: 'Your mesh', cls: 'free', formula: ['.obj, .stl, .ply'], params: [],
     note: 'Export from Rhino with _Export (OBJ, weld on) or drop a Weaverbird mesh; n-gons are triangulated and vertices welded here.' },
 };
 

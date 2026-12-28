@@ -78,12 +78,12 @@ function busy(on, text) {
   if (text) { S.busyText = text; $('busy-text').textContent = text; }
   if (S.busy <= 0) { updateExports(); describeModel(); }
 }
-// percent done of the running solve (the kernel's progress reports): "moving the mechanism… · pressing flat 42 %"
+// percent done of the running solve (the kernel's progress reports): "moving the mechanism… pressing flat 42 %"
 // — Nielsen's 10-second limit asks for a percent-done indicator and a way to interrupt (the stop button beside it)
 function working(fraction, stage) {
   if (S.busy <= 0) return;
   const pct = Math.floor(100 * Math.max(0, Math.min(1, fraction)));
-  $('busy-text').textContent = `${S.busyText || 'computing…'} · ${stage ? stage + ' ' : ''}${pct} %`;
+  $('busy-text').textContent = `${S.busyText || 'computing…'} ${stage ? stage + ' ' : ''}${pct} %`;
 }
 async function withBusy(text, fn) {
   busy(true, text);
@@ -207,9 +207,9 @@ async function applyShapeInner(gen, light) {
   if (!light) S.fitted = surface;
   S.viewer.setMesh(S.vertices, S.triangles, { fit });
   if (S.shape === 'loft') S.viewer.setHandles(S.loft.flatControls(), 0.012 * S.size); else S.viewer.clearHandles();
-  $('mesh-stats').innerHTML = `<b>${stats.vertices}</b> vertices · <b>${stats.faces}</b> triangles · avg edge <b>${fmt(stats.avgEdge)}</b> · border vertices <b>${stats.boundaryVertices}</b>` +
-    (stats.welded ? ` · welded <b>${stats.welded}</b>` : '') + (stats.removedFaces ? ` · removed <b>${stats.removedFaces}</b> faces` : '') + ` · ${stats.ms} ms`;
-  $('hud-shape').textContent = `${SHAPES[S.shape].name} · ${stats.vertices} v · size ${fmt(S.size, 2)}`;
+  $('mesh-stats').innerHTML = `<b>${stats.vertices}</b> vertices, <b>${stats.faces}</b> triangles, avg edge <b>${fmt(stats.avgEdge)}</b>, border vertices <b>${stats.boundaryVertices}</b>` +
+    (stats.welded ? `, welded <b>${stats.welded}</b>` : '') + (stats.removedFaces ? `, removed <b>${stats.removedFaces}</b> faces` : '') + `, ${stats.ms} ms`;
+  $('hud-shape').textContent = `${SHAPES[S.shape].name}, ${stats.vertices} v, size ${fmt(S.size, 2)}`;
   S.curv = null; S.lath = null; S.selected = null; S.netData = null; S.lathUtil = null; S.aag = null; S.picked = [];
   dropResults(); showPicked(); S.viewer.clearOverlay('sweepAll');
   S.viewer.clearCurves(); S.viewer.clearOverlay('ends'); S.viewer.clearOverlay('seed');
@@ -237,9 +237,9 @@ async function ensureCurvature() {
     if (gen !== S.gen) return null;
     S.curv = c;
     const n = c.k1.length;
-    $('curv-stats').innerHTML = `k1 <b>${fmt(Math.min(...c.k1), 2)} … ${fmt(Math.max(...c.k1), 2)}</b> · k2 <b>${fmt(Math.min(...c.k2), 2)} … ${fmt(Math.max(...c.k2), 2)}</b>\n` +
-      `usable anticlastic <b>${c.anticlastic}</b> / ${n} vertices · umbilic vertices <b>${c.umbilics.length}</b> · isolated umbilics <b>${c.umbilicIndex.length}</b>` +
-      (c.umbilicIndex.length ? ` (index sum ${fmt(c.umbilicIndex.reduce((a, b) => a + b, 0), 1)})` : '') + ` · ${c.ms} ms`;
+    $('curv-stats').innerHTML = `k1 <b>${fmt(Math.min(...c.k1), 2)} … ${fmt(Math.max(...c.k1), 2)}</b>, k2 <b>${fmt(Math.min(...c.k2), 2)} … ${fmt(Math.max(...c.k2), 2)}</b>\n` +
+      `usable anticlastic <b>${c.anticlastic}</b> / ${n} vertices, umbilic vertices <b>${c.umbilics.length}</b>, isolated umbilics <b>${c.umbilicIndex.length}</b>` +
+      (c.umbilicIndex.length ? ` (index sum ${fmt(c.umbilicIndex.reduce((a, b) => a + b, 0), 1)})` : '') + `, ${c.ms} ms`;
   }
   return S.curv;
 }
@@ -404,7 +404,7 @@ async function traceNet() {
     const warns = [...d.warnings, ...(d.web?.notes || [])];
     $('net-warn').textContent = warns.join(' ');
     $('net-warn').classList.toggle('hidden', warns.length === 0);
-    $('hud-net').textContent = `${S.net}${d.web ? ' web' : ''} · ${d.countA + d.countB} laths · ${d.ms} ms`;
+    $('hud-net').textContent = `${S.net}${d.web ? ' web' : ''}, ${d.countA + d.countB} laths, ${d.ms} ms`;
     drawQuality(d, closed);
     await updateSeedHandle();
     showNetParams();
@@ -445,13 +445,13 @@ async function runPanels(planarize) {
     const mm = (x) => fmt(x * toMetres() * 1000, 1);
     const n = r.faces.length;
     const kind = { asymptotic: 'asymptotic net — self-conjugate: the skewest panels a surface has', conjugate: 'curvature lines — a conjugate net: panels planar to second order', geodesicBoth: 'geodesic net — conjugate only by accident', chebyshev: 'Chebyshev net — conjugate only by accident' }[S.net] || '';
-    let s = `<b>${n}</b> panels: ${r.quads} quads · ${r.triangles} triangles · ${r.polygons} polygons · <b>${fmt(100 * r.planarShare, 0)} %</b> planar (≤ ${PANEL_RED}) · planarity mean <b>${fmt(r.meanPlanarity, 4)}</b> max <b>${fmt(r.maxPlanarity, 4)}</b> · deviation up to <b>${mm(r.maxDeviation)} mm</b> · ${r.ms} ms`;
+    let s = `<b>${n}</b> panels: ${r.quads} quads, ${r.triangles} triangles, ${r.polygons} polygons, <b>${fmt(100 * r.planarShare, 0)} %</b> planar (≤ ${PANEL_RED}), planarity mean <b>${fmt(r.meanPlanarity, 4)}</b> max <b>${fmt(r.maxPlanarity, 4)}</b>, deviation up to <b>${mm(r.maxDeviation)} mm</b>, ${r.ms} ms`;
     if (kind) s += `
 ${kind}`;
     if (r.planarized) {
       const flat = r.planarizedMaxDeviation * toMetres() * 1000 < 1;
       s += `
-planarized (${r.planarizeIterations} iterations, ${r.fixedNodes ? `${r.fixedNodes} border nodes held` : 'every node free'}): deviation <b>${mm(r.maxDeviation)} → ${mm(r.planarizedMaxDeviation)} mm</b> · nodes moved <b>${mm(r.meanMove)} mm</b> mean, <b>${mm(r.maxMove)} mm</b> max · up to <b>${mm(r.maxOffSurface)} mm</b> off the surface` +
+planarized (${r.planarizeIterations} iterations, ${r.fixedNodes ? `${r.fixedNodes} border nodes held` : 'every node free'}): deviation <b>${mm(r.maxDeviation)} → ${mm(r.planarizedMaxDeviation)} mm</b>, nodes moved <b>${mm(r.meanMove)} mm</b> mean, <b>${mm(r.maxMove)} mm</b> max, up to <b>${mm(r.maxOffSurface)} mm</b> off the surface` +
         (flat ? ' <span class="ok">✓ every panel flat</span>' : ` <span class="bad">— not flat after ${r.planarizeIterations} iterations: these panels only flatten by leaving the surface${r.fixedNodes ? ', and with the border held there is no planar solution at all' : ''} (Liu et al. 2006 §2: planar quads need a conjugate net)</span>`);
     }
     el.innerHTML = s;
@@ -461,20 +461,20 @@ planarized (${r.planarizeIterations} iterations, ${r.fixedNodes ? `${r.fixedNode
 
 /** The figures of a net; the ones in metres follow the span, the locked nodes the lock angle. */
 function netStats(d) {
-  let s = `A <b>${d.countA}</b>${d.countB ? ` · B <b>${d.countB}</b>` : ''} laths · length <b>${fmt(d.minLength, 2)} … ${fmt(d.maxLength, 2)}</b>` +
-    (d.resolvedSpacing ? ` · spacing <b>${fmt(d.resolvedSpacing, 3)}</b> (${fmt(d.resolvedSpacing * toMetres(), 2)} m)` : '') + ` · ${d.ms} ms`;
-  if (d.crossings) s += `\ncrossings <b>${d.crossings.count}</b> · angles <b>${fmt(d.crossings.minAngle, 1)}° … ${fmt(d.crossings.maxAngle, 1)}°</b> · T-junctions <b>${d.crossings.tJunctions}</b>`;
+  let s = `A <b>${d.countA}</b>${d.countB ? `, B <b>${d.countB}</b>` : ''} laths, length <b>${fmt(d.minLength, 2)} … ${fmt(d.maxLength, 2)}</b>` +
+    (d.resolvedSpacing ? `, spacing <b>${fmt(d.resolvedSpacing, 3)}</b> (${fmt(d.resolvedSpacing * toMetres(), 2)} m)` : '') + `, ${d.ms} ms`;
+  if (d.crossings) s += `\ncrossings <b>${d.crossings.count}</b>, angles <b>${fmt(d.crossings.minAngle, 1)}° … ${fmt(d.crossings.maxAngle, 1)}°</b>, T-junctions <b>${d.crossings.tJunctions}</b>`;
   if (d.chebyshev) {
     const c = d.chebyshev, lock = +$('lockangle').value;
     const locked = lockedNodes(c, lock);
-    s += `\nshear angles <b>${fmt(c.minAngle, 1)}° … ${fmt(c.maxAngle, 1)}°</b> at ${c.nodeCount} nodes · <b>${locked}</b> locked (outside ${lock}° … ${180 - lock}°)` +
+    s += `\nshear angles <b>${fmt(c.minAngle, 1)}° … ${fmt(c.maxAngle, 1)}°</b> at ${c.nodeCount} nodes, <b>${locked}</b> locked (outside ${lock}° … ${180 - lock}°)` +
       `\ncurvature read from the cells (Hazzidakis): ∬K dA = <b>${fmt(c.totalCurvature, 3)}</b> over ${c.cellCount} cells = ${fmt(100 * Math.abs(c.totalCurvature) / (2 * Math.PI), 1)} % of the 2π a single net can cover`;
   }
-  if (d.curveLevels?.length) s += `\n${d.levelValues.length} levels <b>${fmt(d.levelValues[0], 3)} … ${fmt(d.levelValues[d.levelValues.length - 1], 3)}</b> · ${d.countA} curves`;
+  if (d.curveLevels?.length) s += `\n${d.levelValues.length} levels <b>${fmt(d.levelValues[0], 3)} … ${fmt(d.levelValues[d.levelValues.length - 1], 3)}</b>, ${d.countA} curves`;
   if (d.web) {
     const w = d.web;
     const sym = w.rotational ? 'surface of revolution (rotational AAG web)' : w.symmetry > 1 ? `${w.symmetry}-fold — one sector traced, the rest rotated (nodes repeat within ${fmt(w.symmetryError * toMetres() * 1000, 1)} mm)` : 'none used';
-    s += `\nweb: <b>${w.nodes}</b> nodes · <b>${w.quads}</b> quads · ${w.singular ? `singular seed with <b>${w.rays}</b> rays` : 'regular seed'} · symmetry: <b>${sym}</b>`;
+    s += `\nweb: <b>${w.nodes}</b> nodes, <b>${w.quads}</b> quads, ${w.singular ? `singular seed with <b>${w.rays}</b> rays` : 'regular seed'}, symmetry: <b>${sym}</b>`;
     s += `\ndiagonals: geodesic error ${fmt(w.diagonalError[0], 3)} (G) / ${fmt(w.diagonalError[1], 3)} — |kg|·spacing, 0 = geodesic`;
   }
   return s;
@@ -512,8 +512,8 @@ function reselect() {
 
 /** The colour bar of the net itself: the panels' if they are drawn, else the laths' strain if they are coloured by it. */
 function netLegend() {
-  if (S.panels) showUtilLegend(true, `panel planarity · 1 = ${PANEL_RED} (visibly skew)`);
-  else showUtilLegend(!!S.lathUtil && $('colorutil').checked, 'lath strain utilization · 1 = limit');
+  if (S.panels) showUtilLegend(true, `panel planarity (1 = ${PANEL_RED}, visibly skew)`);
+  else showUtilLegend(!!S.lathUtil && $('colorutil').checked, 'lath strain utilization (1 = limit)');
 }
 
 function showCrossings() {
@@ -552,7 +552,7 @@ function showResult(kind) {
     if (kind === 'pieces') { drawPieces(); showUtilLegend(false); }
     if (kind === 'structure') {
       v.showPoints('supports', S.frame.supportPoints, 'ink', 10);
-      colourLaths(S.frame.lathUtilization, `frame stress utilization · peak ${fmt(S.frame.maxUtilization, 2)} · 1 = allowable`);
+      colourLaths(S.frame.lathUtilization, `frame stress utilization, peak ${fmt(S.frame.maxUtilization, 2)} (1 = allowable)`);
       showDeformed();
     }
   }
@@ -641,7 +641,7 @@ async function refresh(block = null) {
   } catch (e) { if (e.message !== 'cancelled') throw e; } finally { refreshing = false; touched = null; markOld(); }
 }
 
-function showUtilLegend(on, title = 'lath utilization · 1 = limit') {
+function showUtilLegend(on, title = 'lath utilization (1 = limit)') {
   $('ulegend').classList.toggle('hidden', !on);
   if (on) { $('ulegend-bar').style.background = legendGradient(UTIL_STOPS); $('ulegend-bar').innerHTML = legendTicks(0, 1.3).map((t) => `<em style="left:${(100 * t.pos).toFixed(2)}%"><span>${t.label}</span></em>`).join(''); $('ulegend-title').textContent = title; }
 }
@@ -655,9 +655,9 @@ function colourLaths(utils, title) {
 
 function aagStats(r) {
   const good = r.geodesicError < 1 && r.starError < 1;
-  return `AAG web · ${r.iterations} iterations · ${r.ms} ms\n` +
-    `geodesic diagonals <b>${fmt(r.initialGeodesicError, 1)}° → ${fmt(r.geodesicError, 2)}°</b> · asymptotic stars <b>${fmt(r.initialStarError, 2)}° → ${fmt(r.starError, 2)}°</b>\n` +
-    `surface moved <b>${fmt(r.meanDeviation * toMetres() * 1000, 1)} mm</b> mean · <b>${fmt(r.maxDeviation * toMetres() * 1000, 1)} mm</b> max` +
+  return `AAG web, ${r.iterations} iterations, ${r.ms} ms\n` +
+    `geodesic diagonals <b>${fmt(r.initialGeodesicError, 1)}° → ${fmt(r.geodesicError, 2)}°</b>, asymptotic stars <b>${fmt(r.initialStarError, 2)}° → ${fmt(r.starError, 2)}°</b>\n` +
+    `surface moved <b>${fmt(r.meanDeviation * toMetres() * 1000, 1)} mm</b> mean, <b>${fmt(r.maxDeviation * toMetres() * 1000, 1)} mm</b> max` +
     (good ? ' <span class="ok">✓ every slat straight and flat</span>' : ' <span class="bad">— this surface carries no AAG web close to it; try a surface of revolution or a coarser spacing</span>');
 }
 
@@ -708,7 +708,7 @@ function showAngleMap() {
   $('clegend-min').textContent = `${lock}°`; $('clegend-max').textContent = `${180 - lock}°`;
   $('clegend-bar').style.background = legendGradient([[0, [0.10, 0.12, 0.85]], [0.25, [0.45, 0.52, 1.00]], [0.5, [0.97, 0.97, 0.97]], [0.75, [1.00, 0.45, 0.55]], [1, [0.85, 0.05, 0.20]]]);
   const locked = lockedNodes(c, lock);
-  $('clegend-title').textContent = `shear angle · 90° = square cell · ${locked ? `${locked} nodes locked (black)` : 'none locked'}`;
+  $('clegend-title').textContent = `shear angle (90° = square cell), ${locked ? `${locked} nodes locked (black)` : 'none locked'}`;
 }
 
 /** One label per isocurve, at the point nearest its arc-length midpoint. */
@@ -783,7 +783,7 @@ function drawQuality(d, closed) {
   q.classList.remove('hidden');
   const famColor = getComputedStyle(document.documentElement).getPropertyValue('--famA').trim();
   if (hasW) {
-    $('q-width-txt').textContent = `${fmt(d.widths.min, 2)} … ${fmt(d.widths.max, 2)} · mean ${fmt(d.widths.mean / (d.resolvedSpacing || 1), 2)} × spacing · variation ${(d.widths.cv * 100).toFixed(0)} %`;
+    $('q-width-txt').textContent = `${fmt(d.widths.min, 2)} … ${fmt(d.widths.max, 2)}, mean ${fmt(d.widths.mean / (d.resolvedSpacing || 1), 2)} × spacing, variation ${(d.widths.cv * 100).toFixed(0)} %`;
     drawHistogram($('q-width'), d.widths.histogram, famColor, 0.5);
   } else { $('q-width-txt').textContent = 'n/a'; drawHistogram($('q-width'), [0], famColor); }
   if (hasA) {
@@ -839,8 +839,8 @@ async function analyseSelected() {
   $('lath-result').classList.remove('hidden');
   const mk = (arr) => { let m = 0; for (const x of arr) if (Number.isFinite(x)) m = Math.max(m, Math.abs(x)); return m; };
   const m = toMetres();
-  $('lath-stats').innerHTML = `family ${sel.family} #${sel.index} (${upright ? 'upright' : 'flat'}) · length <b>${fmt(L.length * m, 2)} m</b> · flat <b>${fmt(L.flatLength * m, 2)} m</b> · bow <b>${fmt(L.bow * m * 1000, 0)} mm</b>\n` +
-    `max |kn| <b>${fmt(mk(L.kn) / m, 3)}</b> · max |kg| <b>${fmt(mk(L.kg) / m, 3)}</b> · max |tg| <b>${fmt(mk(L.tg) / m, 3)}</b> 1/m · peak utilization <b class="${L.buildable ? 'ok' : 'bad'}">${fmt(L.maxUtilization, 2)} ${L.buildable ? '✓ buildable' : '✗ over the strain limit'}</b>`;
+  $('lath-stats').innerHTML = `family ${sel.family} #${sel.index} (${upright ? 'upright' : 'flat'}), length <b>${fmt(L.length * m, 2)} m</b>, flat <b>${fmt(L.flatLength * m, 2)} m</b>, bow <b>${fmt(L.bow * m * 1000, 0)} mm</b>\n` +
+    `max |kn| <b>${fmt(mk(L.kn) / m, 3)}</b>, max |kg| <b>${fmt(mk(L.kg) / m, 3)}</b>, max |tg| <b>${fmt(mk(L.tg) / m, 3)}</b> 1/m, peak utilization <b class="${L.buildable ? 'ok' : 'bad'}">${fmt(L.maxUtilization, 2)} ${L.buildable ? '✓ buildable' : '✗ over the strain limit'}</b>`;
   drawLathPlot($('plot'), L);
   drawUnroll($('unroll'), L);
   updateRecipe(); updateExports();
@@ -860,7 +860,7 @@ async function runLathAll() {
   if (sweep && r.sweepVertices.length) S.viewer.showSolid('sweepAll', r.sweepVertices, r.sweepFaces, 'solid'); else S.viewer.clearOverlay('sweepAll');
   if (S.show === 'net') showResult('net'); else S.viewer.setOverlayVisible('sweepAll', false);
   const n = r.utilization.length, m = toMetres();
-  $('laths-stats').innerHTML = `<b>${n}</b> laths · total <b>${fmt(r.totalLength * m, 1)} m</b> of ${$('width').value} × ${$('thick').value} mm · buildable <b class="${r.buildable === n ? 'ok' : 'bad'}">${r.buildable} / ${n}</b> · peak utilization <b>${fmt(r.maxUtilization, 2)}</b> · ${r.ms} ms`;
+  $('laths-stats').innerHTML = `<b>${n}</b> laths, total <b>${fmt(r.totalLength * m, 1)} m</b> of ${$('width').value} × ${$('thick').value} mm, buildable <b class="${r.buildable === n ? 'ok' : 'bad'}">${r.buildable} / ${n}</b>, peak utilization <b>${fmt(r.maxUtilization, 2)}</b>, ${r.ms} ms`;
   drawQuality(data, S.stats.boundaryVertices === 0);
 }
 
@@ -913,9 +913,9 @@ async function runFrame(live) {
     S.frame = r.error ? null : r;
     if (r.error) { $('frame-stats').innerHTML = `<span class="bad">${r.error}</span>`; showResult(S.show); return; }
     const jointTxt = opts.jointStiffness < 0 ? 'rigid' : opts.jointStiffness === 0 ? 'hinged' : `k = ${fmt(opts.jointStiffness / 1000, 1)} kN·m/rad`;
-    $('frame-stats').innerHTML = `nodes <b>${r.nodes}</b> · joints <b>${r.joints}</b> (${jointTxt}) · elements <b>${r.elements}</b> · supports <b>${r.supports}</b> (${opts.supportType ? 'pinned' : 'fixed'}) · ${r.ms} ms\n` +
+    $('frame-stats').innerHTML = `nodes <b>${r.nodes}</b>, joints <b>${r.joints}</b> (${jointTxt}), elements <b>${r.elements}</b>, supports <b>${r.supports}</b> (${opts.supportType ? 'pinned' : 'fixed'}), ${r.ms} ms\n` +
       `load <b>${fmt(r.totalLoad / 1000, 2)} kN</b> = reactions <b>${fmt(r.reactionSum / 1000, 2)} kN</b> (equilibrium ${r.equilibriumError.toExponential(0)})\n` +
-      `max deflection <b>${(r.maxDisplacement * 1000).toFixed(1)} mm</b> · peak utilization <b class="${r.maxUtilization <= 1 ? 'ok' : 'bad'}">${fmt(r.maxUtilization, 2)}</b> · max torsion <b>${fmt(r.maxTorsion, 1)} N·m</b>` +
+      `max deflection <b>${(r.maxDisplacement * 1000).toFixed(1)} mm</b>, peak utilization <b class="${r.maxUtilization <= 1 ? 'ok' : 'bad'}">${fmt(r.maxUtilization, 2)}</b>, max torsion <b>${fmt(r.maxTorsion, 1)} N·m</b>` +
       (r.floatingLaths ? `\n<span class="bad">${r.floatingLaths} lath${r.floatingLaths > 1 ? 's' : ''} reach no support through the net and were left out</span>` : '');
     // deformed at a readable scale: largest displacement drawn as 5 % of the size
     if (r.maxDisplacement > 0) { const k = 0.05 * S.size / (r.maxDisplacement / toMetres()); $('defscale').value = k >= 10 ? Math.round(k) : +k.toPrecision(2); }
@@ -1015,7 +1015,7 @@ function colourKinLaths(st) {
   if (!elastic || mode === 'off') { S.viewer.colorCurves(null, null, null); showUtilLegend(false); return; }
   const u = mode === 'envelope' ? r.envelope : st.lathUtil, na = st.a.length;
   S.viewer.colorCurves(u.slice(0, na).map(utilizationColor), u.slice(na).map(utilizationColor), null);
-  showUtilLegend(true, mode === 'envelope' ? 'strain envelope over the whole motion · 1 = limit' : `strain utilization at fold ${st.fold.toFixed(2)} · peak ${fmt(st.utilization, 2)} · 1 = limit`);
+  showUtilLegend(true, mode === 'envelope' ? 'strain envelope over the whole motion (1 = limit)' : `strain utilization at fold ${st.fold.toFixed(2)}, peak ${fmt(st.utilization, 2)} (1 = limit)`);
 }
 
 function showKinState(k) {
@@ -1039,23 +1039,23 @@ function showKinText(k) {
     const n = r.envelope.length, over = (st.lathUtil || []).filter((u) => u > 1).length;
     const w = r.worstLath, ws = r.states[r.worstState];
     env = `\nthrough the motion: <b class="${r.buildableLaths === n ? 'ok' : 'bad'}">${r.buildableLaths} / ${n}</b> laths stay within the strain limit` +
-      (w >= 0 ? ` · worst <b>${kinLathName(w, na)}</b> <b class="${r.envelope[w] <= 1 ? 'ok' : 'bad'}">${fmt(r.envelope[w], 2)}</b> at fold ${ws.fold.toFixed(2)} (${KIN_SOURCE[r.envelopeSource[w]] || '—'})` : '') +
-      ` · over the limit in this state: <b class="${over ? 'bad' : 'ok'}">${over}</b>` +
-      (st.utilization > 0 ? ` · energy <b>${fmt(st.bending, 1)}</b> J bending + <b>${fmt(st.twist, 1)}</b> J twist` : '');
+      (w >= 0 ? `, worst <b>${kinLathName(w, na)}</b> <b class="${r.envelope[w] <= 1 ? 'ok' : 'bad'}">${fmt(r.envelope[w], 2)}</b> at fold ${ws.fold.toFixed(2)} (${KIN_SOURCE[r.envelopeSource[w]] || '—'})` : '') +
+      `, over the limit in this state: <b class="${over ? 'bad' : 'ok'}">${over}</b>` +
+      (st.utilization > 0 ? `, energy <b>${fmt(st.bending, 1)}</b> J bending + <b>${fmt(st.twist, 1)}</b> J twist` : '');
   }
   let deploy = '';
   if (r.designA?.length) {
     // the deployment from the flat kit: how far the deployed shape is from the design, in joint spacings, and the table
     const okShape = st.shapeRms <= 0.1;
-    deploy = `\nflat kit pressed in <b>${r.pressMs} ms</b> (joint drift <b>${r.pressDrift.toExponential(1)}</b>, ${fmt(r.pressHeight * m * 1000, 1)} mm off the plane) · kicked <b>${fmt(r.kickApplied, 2)}</b> × spacing along the softest mode (stiffness ${r.modeStiffness.toExponential(1)})` +
-      ` · <b>${r.scissors}</b> scissors opened to <b>${fmt(r.targetMin, 0)}° … ${fmt(r.targetMax, 0)}°</b>\n` +
+    deploy = `\nflat kit pressed in <b>${r.pressMs} ms</b> (joint drift <b>${r.pressDrift.toExponential(1)}</b>, ${fmt(r.pressHeight * m * 1000, 1)} mm off the plane), kicked <b>${fmt(r.kickApplied, 2)}</b> × spacing along the softest mode (stiffness ${r.modeStiffness.toExponential(1)})` +
+      `, <b>${r.scissors}</b> scissors opened to <b>${fmt(r.targetMin, 0)}° … ${fmt(r.targetMax, 0)}°</b>\n` +
       `shape against the design: rms <b class="${okShape ? 'ok' : 'bad'}">${fmt(st.shapeRms, 3)}</b> × spacing (largest ${fmt(st.shapeMax, 2)}; nodes ${fmt(st.alignRms, 3)} after alignment${r.mirrored ? ', the mirror branch' : ''})` +
-      ` · rise <b>${fmt(st.height * m, 2)} m</b> of <b>${fmt(r.designRise * m, 2)} m</b> · <b>${st.contacts}</b> lath ends on the table · scissors within <b>${fmt(st.scissorMiss, 1)}°</b> of their targets`;
+      `, rise <b>${fmt(st.height * m, 2)} m</b> of <b>${fmt(r.designRise * m, 2)} m</b>, <b>${st.contacts}</b> lath ends on the table, scissors within <b>${fmt(st.scissorMiss, 1)}°</b> of their targets`;
   }
-  $('kin-stats').innerHTML = `${r.nodes} nodes · ${r.joints} joints · ${r.laths} laths · ${r.drivers} driven · ${r.ms} ms\n` +
-    `fold <b>${st.fold.toFixed(2)}</b> · height <b>${fmt(st.height * m, 2)} m</b> · span <b>${fmt(st.span * m, 2)} m</b> · crossing <b>${fmt(st.minAngle, 0)}° … ${fmt(st.maxAngle, 0)}°</b>\n` +
-    `joint drift <b>${st.drift.toExponential(1)}</b> · off asymptotic <b>${fmt(st.asymptotic, 2)}°</b> · driver miss <b>${fmt(st.miss * m * 1000, 0)} mm</b>` + deploy +
-    (st.utilization > 0 ? ` · strain utilization <b class="${st.utilization <= 1 ? 'ok' : 'bad'}">${fmt(st.utilization, 2)}</b>` : '') + (r.natural === k ? ' · <b>natural state</b> (least energy)' : '') + (st.converged ? '' : ' · <span class="bad">not converged</span>') + env;
+  $('kin-stats').innerHTML = `${r.nodes} nodes, ${r.joints} joints, ${r.laths} laths, ${r.drivers} driven, ${r.ms} ms\n` +
+    `fold <b>${st.fold.toFixed(2)}</b>, height <b>${fmt(st.height * m, 2)} m</b>, span <b>${fmt(st.span * m, 2)} m</b>, crossing <b>${fmt(st.minAngle, 0)}° … ${fmt(st.maxAngle, 0)}°</b>\n` +
+    `joint drift <b>${st.drift.toExponential(1)}</b>, off asymptotic <b>${fmt(st.asymptotic, 2)}°</b>, driver miss <b>${fmt(st.miss * m * 1000, 0)} mm</b>` + deploy +
+    (st.utilization > 0 ? `, strain utilization <b class="${st.utilization <= 1 ? 'ok' : 'bad'}">${fmt(st.utilization, 2)}</b>` : '') + (r.natural === k ? ', <b>natural state</b> (least energy)' : '') + (st.converged ? '' : ', <span class="bad">not converged</span>') + env;
 }
 
 /**
@@ -1095,7 +1095,7 @@ function drawKinPlot() {
     ctx.stroke();
     if (r.natural >= 0) { const s = r.states[r.natural]; ctx.fillStyle = css('--ink'); ctx.beginPath(); ctx.arc(X(r.natural), Y((s.bending + s.twist) / eMax), 3.2, 0, 2 * Math.PI); ctx.fill(); }
     ctx.fillStyle = css('--muted'); ctx.textBaseline = 'top';
-    ctx.textAlign = 'left'; ctx.fillText(`utilization 0 … ${fmt(uMax, 2)} · limit 1`, 8, 1);
+    ctx.textAlign = 'left'; ctx.fillText(`utilization 0 … ${fmt(uMax, 2)}, limit 1`, 8, 1);
     const eMin = Math.min(...r.states.map((s) => s.bending + s.twist));
     ctx.textAlign = 'right'; ctx.fillText(`Π ${fmt(eMin, 1)} … ${fmt(eMax, 1)} J (axis from 0)`, w - 8, 1);
     S.kinPlot = { elastic, uMax, eMax, limitY: Y(1 / uMax) };
@@ -1139,13 +1139,13 @@ async function runPieces(live) {
     const m = toMetres(), mm = (x) => fmt(x * m * 1000, 0);
     const stockM = +$('pstock').value;
     const bound = r.boards > r.lowerBound ? `at least <b>${r.lowerBound}</b> needed — first-fit decreasing is within 11/9 of the optimum` : 'the lower bound: no packing does better';
-    $('pieces-stats').innerHTML = `<b>${r.laths}</b> laths → <b>${r.pieces}</b> pieces · <b>${r.splices}</b> splices · pieces <b>${fmt(r.shortestPiece * m, 2)} … ${fmt(r.longestPiece * m, 2)} m</b> · <b>${fmt(r.totalLength * m, 1)} m</b> of lath · ${r.ms} ms\n` +
-      `joints <b>${r.joints}</b>` + (r.minClearance >= 0 ? ` · nearest cut to a joint <b>${mm(r.minClearance)} mm</b> (margin ${$('pmargin').value})` : '') +
-      (r.splices ? ` · splice <b>${$('psplice').value} mm</b> half-lap` : '') + '\n' +
-      `<b>${r.boards}</b> boards of ${stockM} m (${bound}) · material <b class="${r.material >= 0.9 ? 'ok' : ''}">${(100 * r.material).toFixed(1)} %</b> · offcuts <b>${fmt(r.waste * m, 1)} m</b>` +
-      (r.tooLong ? ` · <span class="bad">${r.tooLong} pieces longer than the stock (shorten the splice)</span>` : '') +
-      (opts.notches ? `\n${r.lapNotches} lap notches at the crossings · ${r.spliceNotches} splice notches` + (r.mixedCrossings ? ` · ${r.mixedCrossings} flat × upright crossings have no lap notch (the G slats rest on the A / B laths)` : '') : '');
-    $('pieces-boards-txt').textContent = `${r.boards} × ${stockM} m · ${(100 * r.material).toFixed(0)} % used`;
+    $('pieces-stats').innerHTML = `<b>${r.laths}</b> laths → <b>${r.pieces}</b> pieces, <b>${r.splices}</b> splices, pieces <b>${fmt(r.shortestPiece * m, 2)} … ${fmt(r.longestPiece * m, 2)} m</b>, <b>${fmt(r.totalLength * m, 1)} m</b> of lath, ${r.ms} ms\n` +
+      `joints <b>${r.joints}</b>` + (r.minClearance >= 0 ? `, nearest cut to a joint <b>${mm(r.minClearance)} mm</b> (margin ${$('pmargin').value})` : '') +
+      (r.splices ? `, splice <b>${$('psplice').value} mm</b> half-lap` : '') + '\n' +
+      `<b>${r.boards}</b> boards of ${stockM} m (${bound}), material <b class="${r.material >= 0.9 ? 'ok' : ''}">${(100 * r.material).toFixed(1)} %</b>, offcuts <b>${fmt(r.waste * m, 1)} m</b>` +
+      (r.tooLong ? `, <span class="bad">${r.tooLong} pieces longer than the stock (shorten the splice)</span>` : '') +
+      (opts.notches ? `\n${r.lapNotches} lap notches at the crossings, ${r.spliceNotches} splice notches` + (r.mixedCrossings ? `, ${r.mixedCrossings} flat × upright crossings have no lap notch (the G slats rest on the A / B laths)` : '') : '');
+    $('pieces-boards-txt').textContent = `${r.boards} × ${stockM} m, ${(100 * r.material).toFixed(0)} % used`;
     drawBoards(r);
     $('pieces-legend').innerHTML = `<div><i style="background:var(--famA)"></i><i style="background:var(--famA);opacity:.45"></i><b>pieces</b> — consecutive pieces of a lath alternate full and pale in the family colour; <i style="background:var(--ink)"></i><b>cuts</b> — where two pieces meet, lapping over the splice length</div>` +
       (opts.notches ? `<div><i style="background:var(--warn)"></i><b>notches</b> — the half-lap solids Net Joints and Lath Segment subtract from the swept laths</div>` : '');
@@ -1223,16 +1223,16 @@ async function runKit() {
     S.kit = r.error ? null : r;
     if (r.error) { $('kit-stats').innerHTML = `<span class="bad">${r.error}</span>`; $('kitzip').classList.add('hidden'); return; }
     const mm = opts.toMm;
-    $('kit-stats').innerHTML = `1 : ${scale} · <b>${r.strips}</b> strips · <b>${r.joints}</b> joints${r.hubs ? ` (${r.hubs} hub)` : ''} · <b>${fmt(r.totalLength * mm / 1000, 1)} m</b> of ${fmt(width * mm, 1)} × ${fmt(thickness * mm, 1)} mm · longest <b>${fmt(r.longestStrip * mm, 0)} mm</b>\n` +
-      `<b>${r.sheets}</b> sheet${r.sheets === 1 ? '' : 's'} of ${opts.sheetWidth} × ${opts.sheetHeight} mm · material used <b>${(r.utilisation * 100).toFixed(0)} %</b>` + (r.sheets > r.areaBound ? ` (area bound ${r.areaBound})` : '') +
-      (r.diagonal ? ` · <b>${r.diagonal}</b> long strip${r.diagonal === 1 ? '' : 's'} on the diagonal` : '') +
-      (r.split ? ` · <b>${r.split}</b> long strip${r.split === 1 ? '' : 's'} split into ${r.pieces} pieces, lap ${r.spliceMin < r.splice - 0.5 ? `${r.spliceMin.toFixed(0)}–${r.splice.toFixed(0)}` : r.splice.toFixed(0)} mm` : '') +
-      (r.lapClashes ? ` · <span class="bad">${r.lapClashes} laps reach a joint</span>` : '') +
+    $('kit-stats').innerHTML = `1 : ${scale}, <b>${r.strips}</b> strips, <b>${r.joints}</b> joints${r.hubs ? ` (${r.hubs} hub)` : ''}, <b>${fmt(r.totalLength * mm / 1000, 1)} m</b> of ${fmt(width * mm, 1)} × ${fmt(thickness * mm, 1)} mm, longest <b>${fmt(r.longestStrip * mm, 0)} mm</b>\n` +
+      `<b>${r.sheets}</b> sheet${r.sheets === 1 ? '' : 's'} of ${opts.sheetWidth} × ${opts.sheetHeight} mm, material used <b>${(r.utilisation * 100).toFixed(0)} %</b>` + (r.sheets > r.areaBound ? ` (area bound ${r.areaBound})` : '') +
+      (r.diagonal ? `, <b>${r.diagonal}</b> long strip${r.diagonal === 1 ? '' : 's'} on the diagonal` : '') +
+      (r.split ? `, <b>${r.split}</b> long strip${r.split === 1 ? '' : 's'} split into ${r.pieces} pieces, lap ${r.spliceMin < r.splice - 0.5 ? `${r.spliceMin.toFixed(0)}–${r.splice.toFixed(0)}` : r.splice.toFixed(0)} mm` : '') +
+      (r.lapClashes ? `, <span class="bad">${r.lapClashes} laps reach a joint</span>` : '') +
       (r.tooLong ? ` + <span class="bad">${r.tooLong} strips longer than the sheet (own drawing)</span>` : '') +
-      (r.slotMax > 0 ? ` · slots <b>${fmt(r.slotMin * mm, 1)}–${fmt(r.slotMax * mm, 1)} mm</b> (joints down to ${fmt(r.minAngle, 0)}°)` : '') +
-      (r.plates ? ` · hub plate${r.plates > 1 ? 's' : ''} <b>Ø ${fmt(r.plateDiameter * mm, 0)} mm</b>, rays move ${fmt(r.plateAngleDrift, 3)}° while deploying${r.plateCramped ? ' <span class="bad">(cramped: raise the spacing or narrow the strips)</span>' : ''}` : '') +
-      (r.platelessHubs ? ` · <span class="bad">${r.platelessHubs} hub${r.platelessHubs > 1 ? 's' : ''} with a lath passing through: pin hole kept</span>` : '') +
-      `\nflat to <b>${fmt(r.flatness * mm, 2)} mm</b> · joint spacing kept to <b>${(r.drift * 100).toFixed(2)} %</b> · ${r.ms} ms`;
+      (r.slotMax > 0 ? `, slots <b>${fmt(r.slotMin * mm, 1)}–${fmt(r.slotMax * mm, 1)} mm</b> (joints down to ${fmt(r.minAngle, 0)}°)` : '') +
+      (r.plates ? `, hub plate${r.plates > 1 ? 's' : ''} <b>Ø ${fmt(r.plateDiameter * mm, 0)} mm</b>, rays move ${fmt(r.plateAngleDrift, 3)}° while deploying${r.plateCramped ? ' <span class="bad">(cramped: raise the spacing or narrow the strips)</span>' : ''}` : '') +
+      (r.platelessHubs ? `, <span class="bad">${r.platelessHubs} hub${r.platelessHubs > 1 ? 's' : ''} with a lath passing through: pin hole kept</span>` : '') +
+      `\nflat to <b>${fmt(r.flatness * mm, 2)} mm</b>, joint spacing kept to <b>${(r.drift * 100).toFixed(2)} %</b>, ${r.ms} ms`;
     $('kit-assembly').src = svgUrl(r.assemblySvg);
     $('kit-deploy').src = svgUrl(r.deploymentSvg);
     $('kit-sheet').src = svgUrl(r.firstSheetSvg);
@@ -1320,7 +1320,7 @@ async function downloadPatterns() {
     for (const [family, i, pts] of which) {
       const L = await K('lath', pts.flat(), o.width, o.thickness, family !== 'G' && o.upright, o.maxStrain, false, o.section);
       if (gen !== S.gen || era !== S.era) return;
-      if (L.unrollA?.length) laths.push({ ...L, id: family + i, name: `${family} #${i} · ${fmt(L.flatLength * m * 1000, 0)} mm` });
+      if (L.unrollA?.length) laths.push({ ...L, id: family + i, name: `${family} #${i}, ${fmt(L.flatLength * m * 1000, 0)} mm` });
       working((laths.length + 1) / which.length);
     }
     if (!laths.length) { say('These laths do not unroll'); return; }
@@ -1339,16 +1339,16 @@ function barOf(id) {
 
 /** What the model is, in one line: under the picture, and for those who cannot see it. */
 function modelCaption() {
-  const laths = S.netData ? ` · ${$('nets').querySelector('.on').textContent.toLowerCase()} · ${S.netData.countA + S.netData.countB} laths of ${$('width').value} × ${$('thick').value} mm` : '';
-  const shown = S.show === 'motion' ? ` · fold ${S.kin.states[S.kinShown].fold.toFixed(2)}` : S.show === 'net' ? '' : ` · ${S.show}`;
-  return `${SHAPES[S.shape].name}${laths} · span ${$('span').value} m${shown}`;
+  const laths = S.netData ? `, ${$('nets').querySelector('.on').textContent.toLowerCase()}, ${S.netData.countA + S.netData.countB} laths of ${$('width').value} × ${$('thick').value} mm` : '';
+  const shown = S.show === 'motion' ? `, fold ${S.kin.states[S.kinShown].fold.toFixed(2)}` : S.show === 'net' ? '' : `, ${S.show}`;
+  return `${SHAPES[S.shape].name}${laths}, span ${$('span').value} m${shown}`;
 }
 
 /** Names the model for a screen reader and, when that changes, says it once. */
 function describeModel() {
   if (!S.stats) return;
   const colours = ['legend', 'ulegend', 'clegend'].filter((id) => !$(id).classList.contains('hidden')).map((id) => barOf(id).title);
-  const text = [modelCaption(), ...colours].join(' · ');
+  const text = [modelCaption(), ...colours].join('; ');
   if ($('model-says').textContent === text) return;
   $('model-says').textContent = text; $('gl').setAttribute('aria-label', `3D model: ${text}`);
 }
@@ -1578,7 +1578,7 @@ async function main() {
   S.kernel = new Kernel();
   S.kernel.onWorking = working;
   const info = await S.kernel.boot(bootProgress);
-  $('version').textContent = info.version + ' · wasm worker · boot ' + info.bootMs + ' ms';
+  $('version').textContent = info.version + ', wasm worker, boot ' + info.bootMs + ' ms';
   $('boot').classList.add('hidden');
 
   // cancel: kill the worker and reboot, then reload the current shape
@@ -1601,14 +1601,14 @@ async function main() {
     if (S.show === 'motion') { // a kinetic state is on screen: its laths, this state's strain and the envelope over the motion
       const st = S.kin.states[S.kinShown ?? 0], l = (o.family === 'A' ? 0 : st.a.length) + o.index;
       const u = st.lathUtil?.[l], e = S.kin.envelope?.[l];
-      $('hud-hover').textContent = `family ${o.family} #${o.index} · length ${fmt(L * toMetres(), 2)} m` + (u != null ? ` · utilization ${fmt(u, 2)} at fold ${st.fold.toFixed(2)}` : '') +
-        (e != null ? ` · envelope ${fmt(e, 2)} at fold ${S.kin.states[S.kin.envelopeState[l]].fold.toFixed(2)} (${KIN_SOURCE[S.kin.envelopeSource[l]] || '—'})` : '');
+      $('hud-hover').textContent = `family ${o.family} #${o.index}, length ${fmt(L * toMetres(), 2)} m` + (u != null ? `, utilization ${fmt(u, 2)} at fold ${st.fold.toFixed(2)}` : '') +
+        (e != null ? `, envelope ${fmt(e, 2)} at fold ${S.kin.states[S.kin.envelopeState[l]].fold.toFixed(2)} (${KIN_SOURCE[S.kin.envelopeSource[l]] || '—'})` : '');
       return;
     }
     const f = currentFamilies();
     const stress = S.show === 'structure';
     const u = (stress ? S.frame.lathUtilization : S.lathUtil)?.[(o.family === 'A' ? 0 : o.family === 'B' ? f.a.length : f.a.length + f.b.length) + o.index];
-    $('hud-hover').textContent = `family ${o.family} #${o.index} · length ${fmt(L * toMetres(), 2)} m` + (u != null ? ` · ${stress ? 'stress ' : ''}utilization ${fmt(u, 2)}` : '') + ' · click for the lath';
+    $('hud-hover').textContent = `family ${o.family} #${o.index}, length ${fmt(L * toMetres(), 2)} m` + (u != null ? `, ${stress ? 'stress ' : ''}utilization ${fmt(u, 2)}` : '') + ' (click for the lath)';
   };
   S.viewer.onPickVertex = async (p, shift) => {
     if (S.picking && !shift) { togglePicked(p); return; }
@@ -1629,7 +1629,7 @@ async function main() {
       if (!seen.length) { say(S.show === 'pieces' ? 'Choose net over the model to step through the laths' : 'No laths to step through'); return; }
       const i = seen.indexOf(S.viewer.selected), o = seen[i < 0 ? (by > 0 ? 0 : seen.length - 1) : (i + by + seen.length) % seen.length];
       S.viewer.onPickCurve(o); S.viewer.onHover(o);
-      say($('hud-hover').textContent.replace(' · click for the lath', ''));
+      say($('hud-hover').textContent.replace(' (click for the lath)', ''));
     },
     clear: () => { if (S.viewer.selected) { S.viewer.onPickCurve(null); S.viewer.onHover(null); } },
   });

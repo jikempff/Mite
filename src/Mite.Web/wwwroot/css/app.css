@@ -174,7 +174,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .chk.dim { opacity: 0.45; }
 
-/* shape picker: symbol · name · formula, grouped by curvature class */
+/* shape picker: symbol, name, formula, grouped by curvature class */
 .shape-current, .sitem { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; width: 100%; text-align: left; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; color: var(--ink); }
 .shape-current { grid-template-columns: auto 1fr auto; padding: 10px 12px; }
 .shape-current:hover, .sitem:hover { border-color: var(--ink); }

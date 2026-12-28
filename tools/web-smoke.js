@@ -342,7 +342,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   // 10. nesting: every strip on the bed, the material use reported against the area bound; a small bed splits the long strips with laps clear of the joints
   check(kit && kit.tooLong === 0 && kit.sheets >= kit.areaBound && kit.utilisation > 0.3 && kit.utilisation < 0.95 && kit.lapClashes === 0, `kit nested (${kit?.nesting})`);
   const statsText = await page.$eval('#kit-stats', (e) => e.textContent);
-  check(/material used \d+ %/.test(statsText), `the kit summary states the material use (${statsText.match(/material used [^·]*/)?.[0]})`);
+  check(/material used \d+ %/.test(statsText), `the kit summary states the material use (${statsText.match(/material used [^,\n]*/)?.[0]})`);
   await page.fill('#ksheetw', '300'); await page.fill('#ksheeth', '200');
   await page.click('#kitrun'); await idle(300000);
   const kit2 = await page.evaluate(() => window.__mite.kit);
@@ -649,7 +649,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   check(Math.abs(Math.max(...mesh) - Math.min(...mesh) - 10) < 1e-3, 'the mesh file has the same metres');
 
   const all = await get('#dl-pattern'), svg = all.bytes.toString();
-  const strips = [...svg.matchAll(/<text[^>]*>([ABG]) #(\d+) · (\d+) mm<\/text>\s*<polygon points="([^"]+)"/g)].map((m) => { const p = m[4].split(' ').map((q) => q.split(',').map(Number)); return { mm: +m[3], long: Math.max(...p.map((q) => q[0])) - Math.min(...p.map((q) => q[0])), end: Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]), y0: Math.min(...p.map((q) => q[1])), y1: Math.max(...p.map((q) => q[1])) }; });
+  const strips = [...svg.matchAll(/<text[^>]*>([ABG]) #(\d+), (\d+) mm<\/text>\s*<polygon points="([^"]+)"/g)].map((m) => { const p = m[4].split(' ').map((q) => q.split(',').map(Number)); return { mm: +m[3], long: Math.max(...p.map((q) => q[0])) - Math.min(...p.map((q) => q[0])), end: Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]), y0: Math.min(...p.map((q) => q[1])), y1: Math.max(...p.map((q) => q[1])) }; });
   const upright = strips.every((s) => Math.abs(s.long - s.mm) < 0.02 * s.mm), wide = strips.every((s) => Math.abs(s.end - 80) < 1), apart = strips.every((s, i) => !i || s.y0 > strips[i - 1].y1 + 5);
   check(strips.length === want.a + want.b && upright && wide && apart && Math.max(...strips.map((s) => s.mm)) > 5000, `every lath as a strip at 1 : 1 (${strips.length} strips, up to ${Math.max(...strips.map((s) => s.mm))} mm long, ${strips[0]?.end.toFixed(1)} mm wide, none on another)`);
   await xs.evaluate(() => { const s = window.__mite; s.viewer.onPickCurve(s.viewer.curveObjects.find((o) => o.family === 'B' && o.index === 1)); });
@@ -724,10 +724,10 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   await press('Home'); const e5 = eye(await cam()); check(near(e5.az, e0.az) && near(e5.r, e0.r), 'Home fits it again');
   const lath = () => kb.evaluate(() => ({ of: window.__mite.selected && window.__mite.selected.family + window.__mite.selected.index, said: document.getElementById('said').textContent }));
   await press('n'); const l0 = await lath(); await press('n'); const l1 = await lath(); await press('p', 'p'); const l2 = await lath(); await press('Escape'); const l3 = await lath();
-  check(l0.of === 'A0' && l1.of === 'A1' && /^B\d+$/.test(l2.of) && l3.of === null && /family A #1 · length \d+\.\d\d m/.test(l1.said), `n and p step through the laths and say which (${l0.of}, ${l1.of}, back to ${l2.of}; "${l1.said}")`);
+  check(l0.of === 'A0' && l1.of === 'A1' && /^B\d+$/.test(l2.of) && l3.of === null && /family A #1, length \d+\.\d\d m/.test(l1.said), `n and p step through the laths and say which (${l0.of}, ${l1.of}, back to ${l2.of}; "${l1.said}")`);
   await kb.click('#frame'); await idle();
   const says = await kb.evaluate(() => [document.getElementById('gl').getAttribute('aria-label'), document.getElementById('model-says').textContent]);
-  check(/^3D model: .*laths of .*structure .*peak \d/.test(says[0]) && says[0].endsWith(says[1]), `the model says what it shows ("${says[1]}")`);
+  check(/^3D model: .*laths of .*structure; .*peak \d/.test(says[0]) && says[0].endsWith(says[1]), `the model says what it shows ("${says[1]}")`);
   await kb.close();
   }
 
