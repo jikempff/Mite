@@ -13,6 +13,7 @@ import { meshToOBJ, curvesToOBJ, curvesToDXF, patternsToSVG, pictureWithLegend, 
 import { CONTROLS, EXAMPLES, encodeDesign, decodeDesign, setControl } from './design.js';
 import { History } from './history.js';
 import { radioGroups, listbox, modelKeys } from './a11y.js';
+import { sameGrid, surfaceFinder } from './carry.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -68,6 +69,7 @@ const S = {
   frame: null, aag: null, kin: null, kit: null, panels: null, pieces: null, kinTimer: null, drive: 'flatten', picked: [], picking: false,
   busy: 0, gen: 0, loading: false, layout: 3,
   history: new History(), fitted: null, cameraHome: null, addressDue: false,
+  surface: null, // what S.vertices is a mesh of: a shape's name or the visitor's file
   show: 'net', // what the model shows: the net or one of the results (showResult)
   era: 0, solved: {}, took: {}, liveMs: 1500, // the settings each result was solved with, how long that took, and what still counts as immediate (refresh)
 };
@@ -168,6 +170,7 @@ async function loadShape({ light = false } = {}) {
 
 async function applyShape(light) {
   const gen = ++S.gen;
+  clearTimeout(netTimer); // this load traces the net itself, or asks again when the drag pauses
   // While a shape is in flight, S.size / S.stats still describe the previous
   // mesh (or the placeholder size 1 at boot). traceNet() refuses to run in
   // that window: a trace issued then would queue behind the new mesh in the
@@ -194,15 +197,17 @@ async function applyShapeInner(gen, light) {
     stats = await K('shape', S.shape, p[0] || 0, p[1] || 0, p[2] || 0, res);
   }
   if (gen !== S.gen) return; // superseded
-  S.stats = stats;
-  S.vertices = await K('vertices');
-  S.triangles = await K('triangles');
+  const vertices = await K('vertices'), triangles = await K('triangles');
   if (gen !== S.gen) return;
+  // the laths ride along while the same surface changes under them; another surface, grid or result takes them off
+  const surface = S.shape === 'file' ? S.file : S.shape, before = S.vertices && { vertices: S.vertices, triangles: S.triangles };
+  const carry = !!before && S.net !== 'none' && (S.show === 'net' || S.show === 'structure') && S.surface === surface && S.viewer.curveObjects.length > 0 &&
+    sameGrid(before.vertices.length, before.triangles, vertices.length, triangles);
+  S.surface = surface; S.stats = stats; S.vertices = vertices; S.triangles = triangles;
   const d = [0, 1, 2].map((k) => stats.max[k] - stats.min[k]);
   S.size = Math.hypot(...d) || 1;
   S.center = [0, 1, 2].map((k) => 0.5 * (stats.max[k] + stats.min[k]));
   // a new surface is framed; the same one keeps the view the visitor turned to while its size or resolution changes
-  const surface = S.shape === 'file' ? S.file : S.shape;
   const fit = !light && (S.fitted !== surface || (S.shape !== 'loft' && !viewMoved()));
   if (!light) S.fitted = surface;
   S.viewer.setMesh(S.vertices, S.triangles, { fit });
@@ -212,7 +217,13 @@ async function applyShapeInner(gen, light) {
   $('hud-shape').textContent = `${SHAPES[S.shape].name} · ${stats.vertices} v · size ${fmt(S.size, 2)}`;
   S.curv = null; S.lath = null; S.selected = null; S.netData = null; S.lathUtil = null; S.aag = null; S.picked = [];
   dropResults(); showPicked(); S.viewer.clearOverlay('sweepAll');
-  S.viewer.clearCurves(); S.viewer.clearOverlay('ends'); S.viewer.clearOverlay('seed');
+  if (carry) {
+    S.viewer.carryCurves(() => surfaceFinder(before.vertices, before.triangles), vertices);
+    $('hud-net').textContent = 'laths ride along · traced when you pause';
+  } else S.viewer.clearCurves();
+  for (const t of ['ends', 'seed', 'guide', 'panels', 'panelsEdges']) S.viewer.clearOverlay(t);
+  clearNetDecor(); showUtilLegend(false);
+  if (light) S.viewer.clearDirectionHandle();
   $('lath-result').classList.add('hidden');
   updateSpacingReadout();
   S.loading = false; // the mesh, size and stats are current from here on
@@ -366,6 +377,7 @@ function netOptions() {
 
 async function traceNet() {
   const v = S.viewer;
+  clearTimeout(netTimer);
   S.lath = null; S.selected = null; S.lathUtil = null; S.aag = null;
   dropResults(); applyOpacity(); showUtilLegend(false);
   $('lath-result').classList.add('hidden');
@@ -384,7 +396,7 @@ async function traceNet() {
   }
   if (!S.stats || S.loading) return; // the pending shape load traces the net itself
   const gen = S.gen;
-  v.ghostCurves(true);
+  if (!v.carried) v.ghostCurves(true);
   await withBusy('tracing…', async () => {
     let d;
     try { d = await K('net', S.net, netOptions()); }
@@ -1625,7 +1637,7 @@ async function main() {
     zoom: (f) => { S.viewer.zoom(f); moved(); },
     view: () => { S.viewer.view('iso'); moved(); },
     lath: (by) => {
-      const seen = S.viewer.curveObjects.filter((o) => o.line.visible);
+      const seen = S.viewer.carried ? [] : S.viewer.curveObjects.filter((o) => o.line.visible);
       if (!seen.length) { say(S.show === 'pieces' ? 'Choose net over the model to step through the laths' : 'No laths to step through'); return; }
       const i = seen.indexOf(S.viewer.selected), o = seen[i < 0 ? (by > 0 ? 0 : seen.length - 1) : (i + by + seen.length) % seen.length];
       S.viewer.onPickCurve(o); S.viewer.onHover(o);
@@ -1706,9 +1718,11 @@ async function main() {
   $('diagonals').addEventListener('change', async () => {
     if (!S.netData?.web) return;
     if (!$('diagonals').checked) S.aag = null;
-    await K('useDiagonals', $('diagonals').checked && !S.aag);
-    S.lathUtil = null; dropResults(); showResult('net');
-    if ($('colorutil').checked || $('solid').checked) runLathAll();
+    await withBusy('diagonals…', async () => {
+      await K('useDiagonals', $('diagonals').checked && !S.aag);
+      S.lathUtil = null; dropResults(); showResult('net');
+      if ($('colorutil').checked || $('solid').checked) await runLathAll();
+    });
   });
   $('aag').addEventListener('click', runAag);
   $('symmetry').addEventListener('change', () => { if (S.net === 'asymptotic') traceNet(); });

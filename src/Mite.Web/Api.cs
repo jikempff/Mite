@@ -527,7 +527,9 @@ public class PiecesPayload
     public long Ms { get; set; }
 }
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+// a figure with nothing to measure is NaN (the diagonals of a web too coarse to have any): it travels as "NaN", which
+// the page shows as a dash, instead of failing the whole answer
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals)]
 [JsonSerializable(typeof(PanelOptions))]
 [JsonSerializable(typeof(PanelPayload))]
 [JsonSerializable(typeof(PiecesOptions))]

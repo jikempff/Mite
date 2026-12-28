@@ -899,6 +899,16 @@ remains the self-test review page.
       results (structure, kinetics, kit) are not in the link, only their
       settings, so they are run again; picked supports are not in it either;
       a list of saved designs.
+- [x] App: the net rides along while the shape changes, and drawing on demand
+      — 2026-12-28. `js/carry.js` gives every lath point its place in a
+      triangle of the mesh it was traced on; while a slider or a loft point is
+      dragged the laths move with those vertices, and the trace waits for the
+      pause. `Viewer` draws a frame only when one of its `DRAWS` methods or the
+      camera asks for it (it drew every frame, 100 % of a core with software
+      rendering, now 2 %). Release to net on the default shape: 1.04 s → 0.57 s
+      (it was traced twice). Open: the Schwarz and Gyroid patches are
+      remeshed when their extent changes, so their net still goes at once;
+      the trace itself (0.5 s for 42 laths) is not faster.
 - [x] App: one result at a time — 2026-12-24. `showResult` in `app.js` is the
       only place that draws the net, the pieces, the structure or the motion;
       it takes the others off, so the legend belongs to the colours on screen.

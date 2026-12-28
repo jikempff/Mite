@@ -14,6 +14,7 @@ import { LineSegments2 } from '../vendor/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from '../vendor/lines/LineSegmentsGeometry.js';
 
 import { palette, colour as paletteColour, rgb as paletteRgb, hex as paletteHex } from './palette.js';
+import { placeOn } from './carry.js';
 
 // Colours are roles, not numbers: every object the viewer draws carries the
 // role it was drawn with ('famA', 'famB', 'famG', 'seed', 'mark', 'ink',
@@ -21,6 +22,10 @@ import { palette, colour as paletteColour, rgb as paletteRgb, hex as paletteHex 
 // Mite.Core's palette (palette.js, generated) — the dark page gets the dark
 // theme's family colours instead of the light theme's. A '#rrggbb' string or
 // a 0xrrggbb number passes through unchanged and is not re-themed.
+
+//
+// A frame is drawn only when the picture has changed: every method that changes
+// it is listed in DRAWS (end of this file), and the camera reports its own moves.
 
 export class Viewer {
   constructor(canvas) {
@@ -73,13 +78,20 @@ export class Viewer {
     this.theme = palette(false);
     this.zebra = false;
     this.sceneRadius = 1;
+    this.carried = false; // the curves ride along with a surface being dragged (carryCurves)
+    this.stale = true;
 
     this._bindPointer();
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(canvas.parentElement);
     this.resize();
-    this.renderer.setAnimationLoop(() => this.render());
+    this.controls.addEventListener('change', () => this.invalidate());
+    canvas.addEventListener('webglcontextrestored', () => this.invalidate());
+    this.renderer.setAnimationLoop(() => { this.controls.update(); if (this.stale) this.render(); });
   }
+
+  /** The picture has changed: draw it at the next frame. */
+  invalidate() { this.stale = true; }
 
   /** Ink of the current theme: black on white, white on black (selection, seed, supports). */
   ink() { return this.colour('ink'); }
@@ -135,7 +147,7 @@ export class Viewer {
   }
 
   render() {
-    this.controls.update();
+    this.stale = false;
     this.renderer.render(this.scene, this.camera);
     if (this.labels.length) this._placeLabels();
   }
@@ -271,8 +283,29 @@ export class Viewer {
     this.onHover?.(o);
   }
 
+  /**
+   * Keeps the curves on a surface that has changed shape under them, each point in its triangle, faded and in the
+   * family colours until the next trace. `finder` is the surfaceFinder of the mesh they were traced on, asked once.
+   */
+  carryCurves(finder, vertices) {
+    if (!this.carried) {
+      const f = finder();
+      for (const o of this.curveObjects) o.place = f(o.points);
+      this.hovered = null; this.canvas.style.cursor = ''; this.selectCurve(null); this.colorCurves(null, null, null); this.ghostCurves(true, 0.55);
+      this.carried = true;
+    }
+    for (const o of this.curveObjects) {
+      if (!o.place) { o.line.visible = false; continue; }
+      o.points = placeOn(o.place, vertices);
+      const g = o.line.geometry, ends = g.attributes.instanceStart.data;
+      for (let i = 0; i + 1 < o.points.length; i++) { ends.array.set(o.points[i], 6 * i); ends.array.set(o.points[i + 1], 6 * i + 3); }
+      ends.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
+    }
+    for (const t of ['crossings', 'deformed', 'sweep']) this.clearOverlay(t);
+  }
+
   clearCurves() {
-    this.hovered = null;
+    this.hovered = null; this.carried = false;
     for (const o of this.curveObjects) { this.curvesGroup.remove(o.line); o.line.geometry.dispose(); }
     this.curveObjects = [];
     this.lineMaterials = this.lineMaterials.filter((m) => m.userData.keep);
@@ -361,8 +394,8 @@ export class Viewer {
   }
 
   /** Dim or restore the current curve families (used while a new net is computing) */
-  ghostCurves(on) {
-    for (const o of this.curveObjects) { o.line.material.transparent = true; o.line.material.opacity = on ? 0.3 : 1; o.line.material.needsUpdate = true; }
+  ghostCurves(on, opacity = 0.3) {
+    for (const o of this.curveObjects) { o.line.material.transparent = true; o.line.material.opacity = on ? opacity : 1; o.line.material.needsUpdate = true; }
   }
 
   setFamilyVisible(family, visible) {
@@ -577,7 +610,7 @@ export class Viewer {
     const camPos = this.camera.position;
     const now = performance.now();
     const occlude = this.mesh && (force || now - this._labelTick > 150);
-    if (occlude) this._labelTick = now;
+    if (occlude) this._labelTick = now; else if (this.mesh) this.stale = true; // the last view still has to be tested
     const v = new THREE.Vector3(), dir = new THREE.Vector3();
     for (const l of this.labels) {
       v.copy(l.p).project(this.camera);
@@ -677,13 +710,13 @@ export class Viewer {
         this.dragging = { obj: hit.object, plane, offset: isDir ? new THREE.Vector3() : hit.object.position.clone().sub(hit.point) };
         this.controls.enabled = false;
         this.canvas.setPointerCapture(e.pointerId);
-        hit.object.material.emissive.setHex(this.colour('highlight'));
+        hit.object.material.emissive.setHex(this.colour('highlight')); this.invalidate();
       }
     });
     this.canvas.addEventListener('pointermove', (e) => {
       if (hold && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) letGo();
       if (this.dragging) {
-        this._setPointer(e);
+        this._setPointer(e); this.invalidate();
         const p = new THREE.Vector3();
         if (this.raycaster.ray.intersectPlane(this.dragging.plane, p)) {
           p.add(this.dragging.offset);
@@ -708,7 +741,7 @@ export class Viewer {
         this.canvas.style.cursor = hit ? 'grab' : '';
         if (hit) { this._hover(null); return; }
       }
-      if (this.curveObjects.length && this.onHover) {
+      if (this.curveObjects.length && this.onHover && !this.carried) {
         const now = performance.now();
         if (now - (this._lastHover || 0) > 60) {
           this._lastHover = now;
@@ -720,7 +753,7 @@ export class Viewer {
     const up = (e) => {
       letGo();
       if (this.dragging) {
-        this.dragging.obj.material.emissive.setHex(0x000000);
+        this.dragging.obj.material.emissive.setHex(0x000000); this.invalidate();
         const u = this.dragging.obj.userData;
         this.dragging = null;
         this.controls.enabled = true;
@@ -734,7 +767,7 @@ export class Viewer {
       if (moved > 4 || !quick || e.button !== 0) return;
       this._setPointer(e);
       const lines = this.curveObjects.map((o) => o.line);
-      if (lines.length && !e.shiftKey) {
+      if (lines.length && !e.shiftKey && !this.carried) {
         const hit = this.raycaster.intersectObjects(lines, false)[0];
         if (hit) { const o = this.curveObjects.find((c) => c.line === hit.object); this.onPickCurve?.(o); return; }
       }
@@ -756,4 +789,14 @@ export class Viewer {
     r.setPixelRatio(was); this.render();
     return { url, scale };
   }
+}
+
+/** The methods that change the picture; each asks for a new frame. A new one that does belongs here too. */
+const DRAWS = ['setTheme', 'opaqueBackground', 'resize', 'setMesh', 'updateMeshPositions', 'setZebra', 'setColors', 'setWireframe', 'setMeshOpacity',
+  '_hover', 'carryCurves', 'clearCurves', 'setCurves', 'colorCurves', 'selectCurve', 'ghostCurves', 'setFamilyVisible',
+  'clearOverlay', 'setOverlayVisible', 'showPoints', 'showSegments', 'showPolylines', 'showSolid', 'showFaces', 'showCells', 'showLabels', 'clearLabels',
+  'setDirectionHandle', 'clearDirectionHandle', 'setHandles', 'clearHandles'];
+for (const name of DRAWS) {
+  const change = Viewer.prototype[name];
+  Viewer.prototype[name] = function (...args) { this.invalidate(); return change.apply(this, args); };
 }

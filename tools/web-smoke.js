@@ -25,6 +25,7 @@
 //  16. Results follow the section, span and loads: solved again at once when quick, else marked out of date and no kit to download.
 //  17. Exports: DXF, OBJ and patterns at true size, what the model shows, the picture with its colour bar.
 //  18. Without a mouse: names, chip groups and shape list by key, the model turned and its laths picked by key, text contrast.
+//  19. Drawing only when the picture changes, laths that ride along with a dragged shape, one trace on release, a web without diagonals.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -729,6 +730,76 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const says = await kb.evaluate(() => [document.getElementById('gl').getAttribute('aria-label'), document.getElementById('model-says').textContent]);
   check(/^3D model: .*laths of .*structure .*peak \d/.test(says[0]) && says[0].endsWith(says[1]), `the model says what it shows ("${says[1]}")`);
   await kb.close();
+  }
+
+  // 19. the viewer draws only when the picture changes, and never leaves an old one; the laths ride along while a shape is dragged and are traced once on release
+  {
+  const dg = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  dg.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => dg.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  const rest = () => dg.waitForFunction(() => !window.__mite.viewer.stale, null, { timeout: 60000 });
+  await dg.goto(`${base}/index.html?v=${Date.now()}#spacing=8`); await idle(); await rest();
+  const frames = () => dg.evaluate(() => window.__mite.viewer.renderer.info.render.frame);
+  const f0 = await frames(); await dg.waitForTimeout(700); const f1 = await frames();
+  check(f1 === f0, `nothing is drawn while nothing changes (${f1 - f0} frames in 0.7 s)`);
+
+  // the canvas at rest against the same scene drawn again: equal, whatever was changed last
+  const old = async () => { await idle(); await rest(); return dg.evaluate(() => { const v = window.__mite.viewer, a = v.canvas.toDataURL(); v.render(); return a === v.canvas.toDataURL() ? '' : 'old'; }); };
+  const pic = () => dg.evaluate(() => window.__mite.viewer.canvas.toDataURL());
+  const slide = (id, v) => dg.evaluate(([i, x]) => { const e = document.getElementById(i); e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+  const changes = {
+    'dark page': () => dg.click('#theme'), wireframe: () => dg.click('#wire'), 'Gaussian K': () => dg.click('#modes [data-mode=K]'), 'surface opacity': () => slide('opacity', 0.9), zebra: () => dg.click('#modes [data-mode=zebra]'),
+    'principal directions': () => dg.click('#dirs'), 'family A off': () => dg.click('#famA'), 'selected lath': () => dg.evaluate(() => { const v = window.__mite.viewer; v.onPickCurve(v.curveObjects.find((o) => o.family === 'B')); }),
+    'top view': () => dg.click('.cam [data-view=top]'), 'crossing dots': () => dg.click('#crossings'), 'lath colours': () => dg.click('#colorutil'), 'another net': () => dg.click('#nets [data-net=conjugate]'),
+    'window size': () => dg.setViewportSize({ width: 1100, height: 760 }),
+  };
+  const wrong = []; let last = await pic();
+  for (const [what, change] of Object.entries(changes)) {
+    await change();
+    await dg.waitForFunction((p) => window.__mite.viewer.canvas.toDataURL() !== p, last, { timeout: 60000 }).catch(() => wrong.push(`${what}: not drawn`));
+    if (await old()) wrong.push(`${what}: an old picture stays`);
+    last = await pic();
+  }
+  check(wrong.length === 0, `every change reaches the screen (${wrong.join(', ') || Object.keys(changes).length + ' kinds'})`);
+
+  // a drag: input events, and the release (change) only at the end
+  const drag = (steps) => dg.evaluate(async (n) => {
+    const S = window.__mite, i = document.querySelectorAll('#shape-params input')[1];
+    for (let k = 0; k < n; k++) { const m = S.viewer.mesh; i.value = +i.value + 2 * i.step; i.dispatchEvent(new Event('input', { bubbles: true })); while (S.viewer.mesh === m || S.loading) await new Promise((r) => setTimeout(r, 2)); }
+    const { surfaceFinder, placeOn } = await import(new URL('js/carry.js', document.baseURI)), v = S.viewer, find = surfaceFinder(S.vertices, S.triangles);
+    let off = 0;
+    for (const o of v.curveObjects) { const at = find(o.points), on = at && placeOn(at, S.vertices); o.points.forEach((p, j) => { off = Math.max(off, on ? Math.hypot(...p.map((x, a) => x - on[j][a])) : Infinity); }); }
+    return { carried: v.carried, curves: v.curveObjects.filter((o) => o.line.visible).length, off: off / S.size, net: !!S.netData, hud: document.getElementById('hud-net').textContent, obj: document.getElementById('dl-curves').disabled };
+  }, steps);
+  await dg.goto('about:blank'); await dg.goto(`${base}/index.html?v=${Date.now()}`); await idle();
+  const laths = await dg.evaluate(() => window.__mite.viewer.curveObjects.length);
+  await dg.evaluate(() => { const k = window.__mite.kernel, call = k.call; window.__traces = 0; k.call = function (m, ...a) { if (m === 'net') window.__traces++; return call.call(this, m, ...a); }; });
+  const d = await drag(3);
+  check(d.carried && d.curves === laths && d.off < 1e-3 && !d.net && /ride along/.test(d.hud), `while a shape slider is dragged the laths stay on the surface (${d.curves} of ${laths}, at most ${d.off.toExponential(1)} of its size off it; "${d.hud}")`);
+  await dg.evaluate(() => { window.__traces = 0; document.querySelectorAll('#shape-params input')[1].dispatchEvent(new Event('change', { bubbles: true })); });
+  await idle(); await dg.waitForTimeout(700); await idle();
+  const done = await dg.evaluate(() => ({ n: window.__traces, carried: window.__mite.viewer.carried, faded: window.__mite.viewer.curveObjects.some((o) => o.line.material.opacity < 1) }));
+  check(done.n === 1 && !done.carried && !done.faded, `on release the net is traced, once (${done.n})`);
+  const swap = await dg.evaluate(async () => {
+    const S = window.__mite, m = S.viewer.mesh; document.querySelector('#shape-list [data-shape=monkey]').click();
+    while (S.viewer.mesh === m) await new Promise((r) => setTimeout(r, 1));
+    return { carried: S.viewer.carried, shape: S.shape };
+  });
+  check(swap.shape === 'monkey' && !swap.carried, 'another shape does not inherit the laths of the last one'); await idle();
+  await dg.evaluate(() => document.querySelector('#shape-list [data-shape=catenoid]').click()); await dg.waitForFunction(() => window.__mite.surface === 'catenoid'); await idle();
+  const c = await drag(2); await idle();
+  check(c.carried && c.off < 0.01, `also where the quads flip their diagonals (catenoid, ${c.off.toExponential(1)})`);
+  await dg.evaluate(() => document.querySelector('#shape-list [data-shape=loft]').click()); await dg.waitForFunction(() => window.__mite.surface === 'loft'); await idle();
+  const loft = await dg.evaluate(async () => {
+    const S = window.__mite, p = S.loft.flatControls()[5], m = S.viewer.mesh; S.viewer.onHandleDrag(5, [p[0], p[1], p[2] + 0.1 * S.size]);
+    while (S.viewer.mesh === m || S.loading) await new Promise((r) => setTimeout(r, 2));
+    return { carried: S.viewer.carried, n: S.viewer.curveObjects.length };
+  });
+  await idle(); check(loft.carried && loft.n > 0 && !(await old()), `and under a loft point being pulled (${loft.n} laths)`);
+  await slide('spacing', 8); await dg.waitForFunction(() => window.__mite.busy <= 0 && !window.__mite.loading); await idle();
+  const coarse = await dg.evaluate(() => ({ n: window.__mite.netData.countA + window.__mite.netData.countB, warn: document.getElementById('net-warn').textContent, stats: document.getElementById('net-stats').textContent }));
+  check(coarse.n > 0 && !/NaN|Special|undefined/.test(coarse.warn + coarse.stats), `a web too coarse to have diagonals is drawn all the same (${coarse.n} laths, ${(/diagonals:[^—]*/.exec(coarse.stats) || ['no figures'])[0].trim()})`);
+  await dg.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));
