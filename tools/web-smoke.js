@@ -259,6 +259,8 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   check(pcs.r.boards >= pcs.r.lowerBound && pcs.r.boards <= Math.ceil(11 / 9 * pcs.r.lowerBound + 6 / 9) && pcs.maxLoad <= pcs.o.stock + 1e-6, `boards packed within the FFD guarantee (${pcs.r.boards} boards, lower bound ${pcs.r.lowerBound}, fullest ${pcs.maxLoad.toFixed(2)} m)`);
   check(Math.abs(pcs.r.material - pcs.pieceSum / (pcs.r.boards * pcs.o.stock / pcs.toM)) < 1e-9 && pcs.r.material > 0.5 && pcs.r.material <= 1, `material figure is Σ pieces / (boards × stock) = ${(100 * pcs.r.material).toFixed(1)} %`);
   check(pcs.overlays >= 4 && pcs.cuts === pcs.r.splices && /boards/.test(pcs.stats), `pieces drawn alternately with the cuts marked (${pcs.overlays} overlays, ${pcs.cuts} cut marks)`);
+  // a slow machine marks pieces that took over liveMs as out of date instead of cutting them again: not what is checked here
+  const liveMs = await page.evaluate(() => { const ms = window.__mite.liveMs; window.__mite.liveMs = 1e9; return ms; });
   await page.check('#pnotches'); await idle(180000);
   const pn = await page.evaluate(() => ({ r: window.__mite.pieces, solid: window.__mite.viewer.overlayGroup.children.find((c) => c.userData.tag === 'notches')?.geometry.index.count || 0 }));
   check(pn.r.lapNotches === 2 * (pn.r.joints - pn.r.mixedCrossings) && pn.r.spliceNotches === 2 * pn.r.splices && pn.solid === 36 * (pn.r.lapNotches + pn.r.spliceNotches), `notch solids: two per crossing and two per cut (${pn.r.lapNotches} + ${pn.r.spliceNotches}, ${pn.solid / 36} boxes)`);
@@ -268,6 +270,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const pb = await page.evaluate(() => { const r = window.__mite.pieces; return { pieces: r.pieces, shortest: r.shortestPiece, boards: r.boards, lb: r.lowerBound }; });
   check(pb.pieces === pcs.r.pieces && pb.shortest > pcs.r.shortestPiece && pb.boards >= pb.lb, `balanced cut: same ${pb.pieces} pieces, shortest ${(pb.shortest * pcs.toM).toFixed(2)} m instead of ${pcs.shortestM.toFixed(2)} m, ${pb.boards} boards (was ${pcs.r.boards})`);
   await page.uncheck('#pbalance'); await idle(180000);
+  await page.evaluate((ms) => { window.__mite.liveMs = ms; }, liveMs);
   await page.click('#dl-recipe');
   check(/Lath Segment: .*StockLength/.test(await page.$eval('#recipe', (e) => e.textContent)), 'recipe names Lath Segment with the stock length');
 
