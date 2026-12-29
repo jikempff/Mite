@@ -14,7 +14,7 @@ Open-source C# toolkit for mesh curvature analysis, form finding, gridshell net 
 - **Principal Curvature** — k1, k2 values and directions per vertex (Rusinkiewicz 2004), with tangent-frame tensor smoothing and right-handed (D1, D2, N) frames for consistent direction fields
 - **Gaussian Curvature** — angle deficit method with mixed Voronoi areas
 - **Mean Curvature** — cotangent Laplacian over the same mixed Voronoi areas (H and K are consistently normalized); degenerate triangles are ignored
-- **Umbilics** — flags vertices where k1 ≈ k2 (direction fields are undefined there; key for clean net layouts) and locates the isolated umbilics with their index (+½ lemon / monstar, −½ star) as the degenerate points of the principal direction field
+- **Umbilics** — flags vertices where k1 ≈ k2 (direction fields are undefined there; key for clean net layouts) and locates the isolated umbilics with their index (+½ lemon / monstar, −½ star) as the degenerate points of the principal direction field; finds the flat points where an asymptotic net has a singular node, how many laths meet there and in which directions
 - **Test Shape** — one of the analytic test surfaces (sphere, torus, ellipsoid, hyperboloid, catenoid, Enneper, monkey saddle, cone, vault, annulus, wave, Schwarz D, gyroid, Schoen's Batwing …) as a mesh with the exact K, H, k1, k2, principal and asymptotic directions at every vertex, to check the curvature components against the truth
 - **Mesh Isocurves** — level sets of any per-vertex field (marching triangles); K = 0 outlines the anticlastic regions asymptotic laths can occupy
 
@@ -171,6 +171,11 @@ component: the net output of the tracing component carries the surface and both 
 a **Mite Net** in between adds the lath profile for all of them.
 
 ## Changelog
+
+### Unreleased
+
+- **Umbilics finds flat points** (`FlatPoints.Find` in the core; Grasshopper: `Merge` input, `Flat Points`, `Valence` and `Rays` outputs appended): the points where k1 = k2 = 0 with K < 0 all round, the singular nodes of an asymptotic net. Valence is the number of laths that meet there, 4 − 4 × the index, and Rays their directions. Wire a flat point into `Seed` of Asymptotic Web.
+- **Umbilics no longer loses a flat point that lies on a mesh vertex**: where the principal direction turned by exactly 90° along an edge, both faces rounded it the same way and the index vanished.
 
 ### 1.8.0
 - **Net Kinetics says what its drivers have to pull** (core `Kinetics/KineticDrive`, additions only; `Force` and `Balance` outputs appended). `Force` is the slope of the energy (strain energy, plus self-weight when Density is set) over the drivers' total stroke — Castigliano's first theorem along the motion — in N per cable or moved point, or N·m per scissor with Deploy 1. Positive: the net resists; negative: it runs ahead and has to be held back, and a remark says in how many states a cable would hang slack. `Balance` lists the folds where the net holds itself, the Report which are stable and which are snap-through points, the peak force each way and the work. Checked against the hyperboloid's closed form: 0.14 % off with 40 steps, 1.9 % with 10 (second order). Several drivers are taken to share one force, exact when a symmetry maps them onto each other; joint friction is not included.

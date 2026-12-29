@@ -534,6 +534,21 @@ internal static class Tests
                     $"four lemons at (±{x0:F3}, 0, ±{z0:F3}): {u.Count} located, indices {string.Join(" ", ix)}, worst offset {worst:F3}");
             });
 
+        // the monkey saddle z = 0.3 (x³ − 3xy²) with a vertex on its flat point: one flat point, six rays (Merge input and outputs 5 to 7 appended)
+        var monkeyFlat = new Rhino.Geometry.Mesh();
+        for (int j = 0; j <= 40; j++) for (int i = 0; i <= 40; i++) { double x = i / 20.0 - 1, y = j / 20.0 - 1; monkeyFlat.Vertices.Add(x, y, 0.3 * (x * x * x - 3 * x * y * y)); }
+        for (int j = 0; j < 40; j++) for (int i = 0; i < 40; i++) monkeyFlat.Faces.AddFace(j * 41 + i, j * 41 + i + 1, (j + 1) * 41 + i + 1, (j + 1) * 41 + i);
+        monkeyFlat.Normals.ComputeNormals();
+        TestComponent("Umbilics (flat point of a monkey saddle)",
+            new Mite.Grasshopper.Components.UmbilicsComponent(),
+            c => SetInputs(c, (0, monkeyFlat), (1, 0.05), (2, 0.0), (3, 0.0)),
+            c =>
+            {
+                var f = Points(c, 5); var v = c.Params.Output[6].VolatileData.AllData(true).OfType<Grasshopper.Kernel.Types.GH_Integer>().Select(n => n.Value).ToList(); int rays = c.Params.Output[7].VolatileDataCount;
+                return Expect(f.Count == 1 && f[0].DistanceTo(Rhino.Geometry.Point3d.Origin) < 0.05 && v.Count == 1 && v[0] == 6 && rays == 6,
+                    $"{f.Count} flat point(s), valence {string.Join(" ", v)}, {rays} rays");
+            });
+
         TestComponent("Test Shape (sphere: exact K = H = 1 at every vertex, poles included)",
             new Mite.Grasshopper.Components.TestShapeComponent(),
             c => SetInputs(c, (0, "sphere"), (4, 24)),

@@ -346,6 +346,19 @@ var sw = Stopwatch.StartNew();
     var locMonkey = Umbilics.Locate(monkey, PrincipalCurvature.Compute(monkey), 2 * MeanEdgeOf(monkey));
     var revo = AnalyticShapes.Build("ellipsoid", 1.0, 1.0, 0.6, 96);
     var locRevo = Umbilics.Locate(revo, PrincipalCurvature.Compute(revo));
+    // flat points: index, valence and rays against z = c Re wⁿ (rays at cos nφ = 0) and the Batwing's known ones
+    object FlatRow(int n)
+    {
+        var m = AnalyticShapes.Grid((x, y) => new Vec3d(x, y, 0.3 * Math.Pow(x * x + y * y, n / 2.0) * Math.Cos(n * Math.Atan2(y, x))), -1, 1, -1, 1, 60, 60);
+        var f = FlatPoints.Find(m, PrincipalCurvature.Compute(m));
+        double worst = f.Length == 0 ? 99 : f[0].Rays.Select(r => Math.Abs(Math.IEEERemainder(Math.Atan2(r.Y, r.X) * 180 / Math.PI - 90.0 / n, 180.0 / n))).DefaultIfEmpty(99).Max();
+        return new { n, found = f.Length, index = f.Length == 0 ? 0 : f[0].Index, valence = f.Length == 0 ? 0 : f[0].Valence, rays = f.Length == 0 ? 0 : f[0].Rays.Length, worst = R3(worst) };
+    }
+    var batCube = BatwingSurface.Build(BatwingSurface.Piece.Cube, 2, 16);
+    var batFlat = FlatPoints.Find(batCube, PrincipalCurvature.Compute(batCube));
+    var batKnown = new List<Vec3d> { new Vec3d(0, 0, 0), new Vec3d(0.338, 0.338, 0.338), new Vec3d(-0.338, -0.338, -0.338) };
+    foreach (double q in new[] { 0.6, -0.6 }) { batKnown.Add(new Vec3d(q, -q, 0)); batKnown.Add(new Vec3d(0, q, -q)); batKnown.Add(new Vec3d(-q, 0, q)); }
+    var flatNumbers = new { graphs = new[] { FlatRow(3), FlatRow(4), FlatRow(5) }, batwing = batFlat.Length, batwingSix = batFlat.Count(f => f.Rays.Length == 6), batwingOff = R3(batKnown.Max(k => batFlat.Length == 0 ? 99 : batFlat.Min(f => (f.Point - k).Length)) / MeanEdgeOf(batCube)), ellipsoid = FlatPoints.Find(ell, pc).Length };
     // lines of curvature from seeds at several distances from the umbilics, compared with the confocal quadric through the seed
     Vec3d OnE(Vec3d q) { double s2 = Math.Sqrt(q.X * q.X / (EA * EA) + q.Y * q.Y / (EB * EB) + q.Z * q.Z / (EC * EC)); return q / s2; }
     var lineRows = new List<object>(); var maxLines = new List<double[][]>(); var minLines = new List<double[][]>();
@@ -395,7 +408,7 @@ var sw = Stopwatch.StartNew();
         torusPoints = locTorus.Length, torusSum = Umbilics.IndexSum(locTorus),
         monkeyPoints = locMonkey.Length, monkeyIndex = locMonkey.Length == 1 ? locMonkey[0].Index : 0, monkeyOffset = R3(locMonkey.Length == 1 ? locMonkey[0].Point.Length / MeanEdgeOf(monkey) : 99),
         revoPoints = locRevo.Length, revoSum = Umbilics.IndexSum(locRevo), revoMinZ = R3(locRevo.Length == 0 ? 0 : locRevo.Min(d => Math.Abs(d.Point.Z))),
-        regionFlagged = Umbilics.Find(pc, 0.05).Length,
+        regionFlagged = Umbilics.Find(pc, 0.05).Length, flat = flatNumbers,
         lines = lineRows,
         connMaxY = R3(maxY / edge), connLeaveZ = leaveZ.Select(z => R3(z)).ToArray(), connLeaveErr = R3(leaveZ.Max(z => Math.Abs(z - um[0].Z)) / edge)
     };

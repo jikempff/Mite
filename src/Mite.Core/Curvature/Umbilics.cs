@@ -149,7 +149,10 @@ public static class Umbilics
                 int a = f[j], b2 = f[(j + 1) % 3];
                 double w = Omega(a, b2);
                 holonomy += w;
-                turning += WrapPi(theta[b2] - theta[a] - w);
+                // read from the lower to the higher vertex, so that the two faces of
+                // the edge see opposite turns also where it is exactly 90° (a tie: a
+                // vertex on the flat point of a monkey saddle), or the index is lost
+                turning += a < b2 ? WrapPi(theta[b2] - theta[a] - w) : -WrapPi(theta[a] - theta[b2] - Omega(b2, a));
             }
             double index = (turning + Wrap2Pi(holonomy)) / (2 * Math.PI);
             index = Math.Round(2 * index) / 2;

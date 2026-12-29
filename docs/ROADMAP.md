@@ -190,10 +190,26 @@ truth is exact. Add each to `tests/Mite.Tests/TestMeshes.cs` and to the bench.
       ruled patch and torus nets keep the same curve counts and lengths. Tests:
       `AsymptoticFamilyTests` (12), bench: two self-tests and a monkey-saddle
       web on the Asymptotic Net card.
-- [ ] Umbilics should flag flat points (k1 = k2 = 0, K ≤ 0 around them) as
-      well as umbilics, and report the index of the asymptotic cross
-      (Hopf differential wⁿ dw² on minimal surfaces: each family turns by
-      −nπ per loop); the Asymptotic Web already finds them by its rays.
+- [x] Umbilics flags flat points (k1 = k2 = 0, K < 0 around them) with the
+      index of the asymptotic cross — 2026-12-29, `Curvature/FlatPoints`;
+      `Merge` input, `Flat Points`, `Valence`, `Rays` outputs appended.
+      Fontenele & Xavier 2014, Thm 1.1: with K < 0 except at one point its
+      index is ≤ 0 and any negative half-integer occurs. The −½ points within
+      Merge (3 edges) are summed; K < 0 on a circle round the point tells a
+      flat point from an umbilic star; 4 − 4·index asymptotic curves meet there
+      (Schling et al. 2022 §3.4: even N ≥ 6), read at the sign changes of the
+      radial normal curvature. Measured: z = c Re wⁿ, n = 3, 4, 5: index −½,
+      −1, −1½ and 2n rays within 1.7°; uneven rays of x(x − y)(x + 2y) 0.5°;
+      Batwing cube: the nine known points within 0.05 edges, E of the star
+      index −1 with 8 rays; Asymptotic Web counts the same rays (n = 3, 4).
+      Fixed on the way: `Umbilics.Locate` lost the index of a flat point lying
+      on a vertex (a turn of exactly 90° along an edge was rounded the same way
+      by both faces; it is now read once per edge).
+      Open: flat points on the border (Schwarz D's cube has some of them at the
+      border: one is reported 3 edges beside its place, the others not at all);
+      a very weak umbilic star, whose K > 0 spot is smaller than the circle,
+      reads as a flat point; the flat points in the web app; a web spanning
+      several flat points, for which their positions and rays are the input.
 - [ ] Field tracing across a K = 0 point: a curve through a flat point
       continues in the other family (monkey saddle: the line at 30° is A on
       one side and B beyond). What locked tracing does on such a curve is not

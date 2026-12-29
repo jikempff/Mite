@@ -58,6 +58,12 @@ on: `P2` = 2 gives a star with a four-fold axis that stands like a canopy,
 1 an eighth of the cubic cell, 3 a single wing, 4 the whole node. Wire `M` into
 **Asymptotic Net** with `Spacing` a tenth of `P1`.
 
+`F` / `V` / `Ry` of the same component are for asymptotic nets: the flat points
+(both curvatures zero, K < 0 round them), how many laths meet there and where
+they leave. Test Shape with `N` = `monkey` gives one point with `V` = 6. Wire
+`F` into `S` of Asymptotic Web to start the web on its singular node. Two flat
+points close together can count as one node: raise `Mg`.
+
 For dirty meshes (booleans, imports, joined pieces) put **Mesh Cleanup**
 (Mite > Util) first: it welds, drops degenerate, duplicate and isolated
 elements and turns closed meshes outward, so the sign of Mean Curvature is
