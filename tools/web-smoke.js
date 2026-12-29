@@ -26,6 +26,7 @@
 //  17. Exports: DXF, OBJ and patterns at true size, what the model shows, the picture with its colour bar.
 //  18. Without a mouse: names, chip groups and shape list by key, the model turned and its laths picked by key, text contrast.
 //  19. Drawing only when the picture changes, laths that ride along with a dragged shape, one trace on release, a web without diagonals.
+//  20. The motion played between its solved states, its player on the model, the view that takes it in, and rest on solved states.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -50,7 +51,8 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
     args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
   });
   console.log(`browser: ${process.env.CHROMIUM || 'Playwright Chromium'} ${browser.version()}`);
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  // reduced motion: a motion that was run is shown at its end at once; section 20 watches it play
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, reducedMotion: 'reduce' });
   const errors = [];
   const consoleErrors = [];
   const pickShape = async (k) => { await page.click('#shape-current'); await page.click(`#shape-list [data-shape=${k}]`); };
@@ -331,8 +333,8 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
       await page.click('#krecord');
       const file = await dl;
       await page.waitForFunction(() => window.__mite.recording && window.__mite.recording.done, null, { timeout: 120000 });
-      const rec = await page.evaluate(() => ({ ...window.__mite.recording, states: window.__mite.kin.states.length, label: document.getElementById('krecord').textContent, bg: window.__mite.viewer.renderer.getClearAlpha() }));
-      check(rec.bytes > 20000 && rec.frames === 2 * rec.states + 16 && /\.(webm|mp4)$/.test(file.suggestedFilename()),
+      const rec = await page.evaluate(() => ({ ...window.__mite.recording, at: window.__mite.kinAt, states: window.__mite.kin.states.length, label: document.getElementById('krecord').textContent, bg: window.__mite.viewer.renderer.getClearAlpha() }));
+      check(rec.bytes > 20000 && rec.frames > 2 * rec.states && rec.at === 0 && /\.(webm|mp4)$/.test(file.suggestedFilename()),
         `record downloads the motion there and back (${file.suggestedFilename()}, ${(rec.bytes / 1024).toFixed(0)} kB, ${rec.frames} frames for ${rec.states} states, ${rec.mime})`);
       check(rec.label === 'record' && rec.bg === 0, 'after recording the button and the transparent viewport are back');
     } else check(false, 'record button available (MediaRecorder in Chromium)');
@@ -557,7 +559,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
 
   // 15. one result at a time: each takes the others off the model, the legend belongs to the colours, and the switch brings them back
   {
-  const rs = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const rs = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   rs.on('pageerror', (e) => errors.push(e.message));
   const idle = () => rs.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
   const seen = () => rs.evaluate(() => {
@@ -597,7 +599,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
 
   // 16. results follow the settings they were solved with: at once when that is quick, else they say that they are old
   {
-  const fs = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const fs = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   fs.on('pageerror', (e) => errors.push(e.message));
   const idle = () => fs.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
   const set = async (id, v) => { await fs.$eval(id, (e, x) => { e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v); await idle(); };
@@ -636,7 +638,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
 
   // 17. exports: true sizes, what the model shows, and a picture that can be read on its own
   {
-  const xs = await browser.newPage({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  const xs = await browser.newPage({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, reducedMotion: 'reduce' });
   xs.on('pageerror', (e) => errors.push(e.message));
   const idle = () => xs.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
   const get = async (id) => { const w = xs.waitForEvent('download', { timeout: 120000 }); await xs.click(id); const d = await w; return { name: d.suggestedFilename(), bytes: require('fs').readFileSync(await d.path()) }; };
@@ -803,6 +805,54 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   const coarse = await dg.evaluate(() => ({ n: window.__mite.netData.countA + window.__mite.netData.countB, warn: document.getElementById('net-warn').textContent, stats: document.getElementById('net-stats').textContent }));
   check(coarse.n > 0 && !/NaN|Special|undefined/.test(coarse.warn + coarse.stats), `a web too coarse to have diagonals is drawn all the same (${coarse.n} laths, ${(/diagonals:[^—]*/.exec(coarse.stats) || ['no figures'])[0].trim()})`);
   await dg.close();
+  }
+
+  // 20. the motion is watched: it plays once when it is run, smoothly between the solved states and through them, with its player on the model; it rests on solved states only
+  {
+  const mo = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+  mo.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => mo.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  const still = () => mo.waitForFunction(() => window.__mite.kin && !window.__mite.kinTimer, null, { timeout: 60000 });
+  await mo.goto(`${base}/index.html?v=${Date.now()}#spacing=8`); await idle();
+  const maths = await mo.evaluate(async () => {
+    const { between, ease, easeBack } = await import(new URL('js/motion.js', document.baseURI));
+    const state = (t) => ({ a: [[[Math.cos(t), Math.sin(t), t], [t, 0, 0]]], b: [], lathUtil: [t], fold: t / 4 }), s = [0, 1, 2, 3, 4].map((k) => state(k / 2));
+    const off = (t) => { const p = between(s, t).a[0][0], q = state(t / 2).a[0][0]; return Math.hypot(...p.map((x, i) => x - q[i])); };
+    return { at: Math.max(...[0, 1, 2, 3, 4].map(off)), mid: Math.max(off(1.5), off(2.3)), util: between(s, 1.5).util[0], ease: Math.max(...[0, 0.1, 0.5, 0.8, 1].map((p) => Math.abs(easeBack(ease(p)) - p))) };
+  });
+  check(maths.at < 1e-12 && maths.mid < 0.01 && Math.abs(maths.util - 0.75) < 1e-12 && maths.ease < 1e-7, `the motion between the states passes through each of them (${maths.at.toExponential(0)}) and follows a circle to ${maths.mid.toFixed(4)} of its radius`);
+
+  // every frame of the first run, as it is drawn
+  await mo.evaluate(() => {
+    const S = window.__mite, v = S.viewer, move = v.moveCurves; window.__seen = [];
+    v.moveCurves = function (a, b) { window.__seen.push(S.kinAt); return move.call(this, a, b); };
+  });
+  await mo.click('#kinrun'); await mo.waitForFunction(() => window.__mite.kinTimer, null, { timeout: 300000 });
+  const on = await mo.evaluate(() => ({ player: !document.getElementById('player').classList.contains('hidden'), label: document.getElementById('pplay').getAttribute('aria-label') }));
+  await still(); await idle();
+  const seen = await mo.evaluate(() => { const s = window.__seen, S = window.__mite; return { n: s.length, between: s.filter((t) => Math.abs(t - Math.round(t)) > 0.01).length, forward: s.every((t, i) => !i || t >= s[i - 1]), first: s[0], end: S.kinAt, last: S.kin.states.length - 1, shown: S.kinShown, label: document.getElementById('pplay').getAttribute('aria-label') }; });
+  check(on.player && /Pause/.test(on.label) && seen.n > 5 && seen.between > 0.5 * seen.n && seen.forward && seen.first < 1 && seen.end === seen.last && seen.shown === seen.last && /Play/.test(seen.label), `run once, it plays from the design to its end and stops there (${seen.n} frames, ${seen.between} between the states)`);
+  // at rest: the solved state itself, whole in the picture
+  const rest = () => mo.evaluate(() => {
+    const S = window.__mite, st = S.kin.states[S.kinShown]; let off = 0;
+    for (const o of S.viewer.curveObjects) { const c = (o.family === 'A' ? st.a : st.b)[o.index]; o.points.forEach((p, j) => { off = Math.max(off, Math.hypot(...p.map((x, i) => x - c[j][i]))); }); }
+    return { off, at: S.kinAt, shown: S.kinShown, out: document.getElementById('pfold-out').textContent, panel: +document.getElementById('kfold').value, legend: document.getElementById('ulegend-title').textContent, fold: st.fold.toFixed(2) };
+  });
+  const inside = await mo.evaluate(() => { const v = window.__mite.viewer; v.camera.updateMatrixWorld(); let m = 0; for (const s of window.__mite.kin.states) for (const c of [...s.a, ...s.b]) for (const p of c) { const q = v.center.clone().set(...p).project(v.camera); m = Math.max(m, Math.abs(q.x), Math.abs(q.y)); } return m; });
+  check(inside < 0.95, `the view takes in the whole motion (${(100 * inside).toFixed(0)} % of the way to the edge)`);
+  const drag = (v, type) => mo.$eval('#pfold', (e, [x, t]) => { e.value = x; e.dispatchEvent(new Event(t, { bubbles: true })); }, [v, type]);
+  await drag(2.4, 'input'); const p0 = await rest(); await drag(2.4, 'change'); const p1 = await rest();
+  check(p0.at === 2.4 && p0.off > 0 && p0.shown === 2 && p1.at === 2 && p1.off === 0 && p1.panel === 2 && p1.out === `fold ${p1.fold}` && p1.legend.includes(`fold ${p1.fold}`), `the fold follows the finger between the states and rests on the nearest (${p1.out})`);
+  await mo.focus('#pfold'); await mo.keyboard.press('ArrowRight'); const k1 = await rest(); await mo.keyboard.press('Home'); const k2 = await rest(); await mo.keyboard.press('End'); const k3 = await rest();
+  check(k1.at === 3 && k2.at === 0 && k3.at === seen.last && k3.off === 0, 'the arrow keys go from state to state');
+  await mo.click('#pplay'); await mo.waitForFunction(() => window.__mite.kinAt < 6, null, { timeout: 60000 }); await mo.click('#pplay'); const h = await rest();
+  check(h.at === h.shown && h.off === 0 && h.at < 7 && !(await mo.evaluate(() => window.__mite.kinTimer)), `played back from the end and paused, it rests on a solved state (${h.out})`);
+  await mo.click('#pplay'); await mo.click('#shown [data-show=net]');
+  check(await mo.evaluate(() => !window.__mite.kinTimer && document.getElementById('player').classList.contains('hidden')), 'the net brought back stops the motion and takes its player away');
+  // a system that asks for less movement
+  await mo.emulateMedia({ reducedMotion: 'reduce' }); await mo.evaluate(() => { window.__seen = []; }); await mo.click('#kinrun'); await idle(); const q = await rest();
+  check(q.at === seen.last && (await mo.evaluate(() => window.__seen.length)) === 0, 'with reduced motion asked for, the end is shown at once');
+  await mo.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));

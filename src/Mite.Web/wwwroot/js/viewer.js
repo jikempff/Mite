@@ -296,12 +296,22 @@ export class Viewer {
     }
     for (const o of this.curveObjects) {
       if (!o.place) { o.line.visible = false; continue; }
-      o.points = placeOn(o.place, vertices);
-      const g = o.line.geometry, ends = g.attributes.instanceStart.data;
-      for (let i = 0; i + 1 < o.points.length; i++) { ends.array.set(o.points[i], 6 * i); ends.array.set(o.points[i + 1], 6 * i + 3); }
-      ends.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
+      this._bend(o, placeOn(o.place, vertices));
     }
     for (const t of ['crossings', 'deformed', 'sweep']) this.clearOverlay(t);
+  }
+
+  /** The curves of both families at other places, point for point: a frame of the motion. */
+  moveCurves(familyA, familyB) {
+    for (const o of this.curveObjects) if (o.family !== 'G') this._bend(o, (o.family === 'A' ? familyA : familyB)[o.index]);
+  }
+
+  /** Moves the points of a drawn curve without building it again. */
+  _bend(o, points) {
+    o.points = points;
+    const g = o.line.geometry, ends = g.attributes.instanceStart.data;
+    for (let i = 0; i + 1 < points.length; i++) { ends.array.set(points[i], 6 * i); ends.array.set(points[i + 1], 6 * i + 3); }
+    ends.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
   }
 
   clearCurves() {
@@ -445,6 +455,16 @@ export class Viewer {
     this.controls.target.copy(c);
     this.camera.position.copy(c).addScaledVector(dir, dist);
     this.camera.updateProjectionMatrix();
+    this.controls.update();
+  }
+
+  /** Steps back along the line of sight until every curve is in the picture, with a margin; never closer. */
+  stepBack(curves, margin = 0.92) {
+    this.camera.updateMatrixWorld();
+    const look = this.camera.matrixWorldInverse, tan = margin * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), v = new THREE.Vector3();
+    let back = 0;
+    for (const c of curves) for (const p of c) { v.set(p[0], p[1], p[2]).applyMatrix4(look); back = Math.max(back, Math.abs(v.y) / tan + v.z, Math.abs(v.x) / (tan * this.camera.aspect) + v.z); }
+    this.camera.position.addScaledVector(this.camera.position.clone().sub(this.controls.target).normalize(), back);
     this.controls.update();
   }
 
@@ -793,7 +813,7 @@ export class Viewer {
 
 /** The methods that change the picture; each asks for a new frame. A new one that does belongs here too. */
 const DRAWS = ['setTheme', 'opaqueBackground', 'resize', 'setMesh', 'updateMeshPositions', 'setZebra', 'setColors', 'setWireframe', 'setMeshOpacity',
-  '_hover', 'carryCurves', 'clearCurves', 'setCurves', 'colorCurves', 'selectCurve', 'ghostCurves', 'setFamilyVisible',
+  '_hover', 'carryCurves', 'moveCurves', 'clearCurves', 'setCurves', 'colorCurves', 'selectCurve', 'ghostCurves', 'setFamilyVisible',
   'clearOverlay', 'setOverlayVisible', 'showPoints', 'showSegments', 'showPolylines', 'showSolid', 'showFaces', 'showCells', 'showLabels', 'clearLabels',
   'setDirectionHandle', 'clearDirectionHandle', 'setHandles', 'clearHandles'];
 for (const name of DRAWS) {

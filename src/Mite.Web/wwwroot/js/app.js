@@ -14,6 +14,7 @@ import { CONTROLS, EXAMPLES, encodeDesign, decodeDesign, setControl } from './de
 import { History } from './history.js';
 import { radioGroups, listbox, modelKeys } from './a11y.js';
 import { sameGrid, surfaceFinder } from './carry.js';
+import { between, ease, easeBack } from './motion.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -71,6 +72,7 @@ const S = {
   history: new History(), fitted: null, cameraHome: null, addressDue: false,
   surface: null, // what S.vertices is a mesh of: a shape's name or the visitor's file
   show: 'net', // what the model shows: the net or one of the results (showResult)
+  kinShown: 0, kinAt: 0, // the state of the motion whose figures are shown, and where between the states the model is
   era: 0, solved: {}, took: {}, liveMs: 1500, // the settings each result was solved with, how long that took, and what still counts as immediate (refresh)
 };
 
@@ -577,6 +579,7 @@ function showResult(kind) {
 function showSwitch() {
   const kinds = Object.keys(RESULTS).filter(hasResult);
   $('shown').classList.toggle('hidden', kinds.length < 2);
+  $('player').classList.toggle('hidden', S.show !== 'motion'); $('stage').classList.toggle('moving', S.show === 'motion');
   $('shown').querySelectorAll('button').forEach((b) => {
     const on = b.dataset.show === S.show;
     b.classList.toggle('hidden', !kinds.includes(b.dataset.show)); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -596,7 +599,7 @@ function dropResults() {
 
 /** The surface recedes behind a moved net, and a little behind an optimised one, whose nodes sit a few mm off it. */
 function applyOpacity() {
-  const most = S.show === 'motion' && S.kinShown > 0 ? 0.18 : S.aag && S.show !== 'motion' ? 0.45 : 1;
+  const most = S.show === 'motion' ? 1 - 0.82 * Math.min(1, S.kinAt) : S.aag ? 0.45 : 1;
   S.viewer.setMeshOpacity(Math.min(most, surfaceOpacity()));
 }
 
@@ -961,26 +964,30 @@ async function recordKinetics() {
   if (!S.kin || S.recording) return;
   const mime = recordingMime(); if (!mime) return;
   showResult('motion');
-  const n = S.kin.states.length;
-  const frames = [...Array(n).keys()];
-  const order = [...Array(6).fill(0), ...frames, ...Array(6).fill(n - 1), ...frames.slice().reverse(), ...Array(4).fill(0)];
-  const btn = $('krecord');
+  const last = S.kin.states.length - 1, hold = 700;
+  // time → place in the motion: held at the start, there, held, back, held
+  const at = (ms) => last * ease(Math.max(0, Math.min(1, ms < 1.5 * hold + MOTION_MS ? (ms - hold) / MOTION_MS : (2 * hold + 2 * MOTION_MS - ms) / MOTION_MS)));
+  const btn = $('krecord'), controls = ['kplay', 'kfold', 'pplay', 'pfold'].map($);
   const canvas = S.viewer.canvas;
   S.recording = { frames: 0, bytes: 0, mime, done: false };
-  btn.textContent = 'recording…'; btn.disabled = true;
+  btn.textContent = 'recording…'; btn.disabled = true; for (const c of controls) c.disabled = true;
   S.viewer.opaqueBackground(true, getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
   const chunks = [];
   const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 8e6 });
   recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
   const stopped = new Promise((res) => { recorder.onstop = res; });
   recorder.start(250);
-  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+  const frame = () => new Promise((res) => setTimeout(res, 33));
   try {
-    for (const k of order) { $('kfold').value = k; showKinState(k); drawKinPlot(); S.recording.frames++; await wait(140); }
+    for (const t0 = performance.now(); ;) {
+      const ms = performance.now() - t0; if (ms > 3 * hold + 2 * MOTION_MS || !S.kin) break;
+      poseMotion(at(ms)); S.recording.frames++; await frame();
+    }
+    settleMotion(0);
   } finally {
     recorder.stop(); await stopped;
     S.viewer.opaqueBackground(false);
-    btn.textContent = 'record'; btn.disabled = false;
+    btn.textContent = 'record'; btn.disabled = false; for (const c of controls) c.disabled = false;
   }
   const blob = new Blob(chunks, { type: mime.split(';')[0] });
   S.recording.bytes = blob.size; S.recording.done = true;
@@ -992,7 +999,51 @@ async function recordKinetics() {
 }
 
 function stopKinetics() {
-  if (S.kinTimer) { clearInterval(S.kinTimer); S.kinTimer = null; $('kplay').textContent = 'play'; }
+  if (S.kinTimer) { cancelAnimationFrame(S.kinTimer); S.kinTimer = null; markPlaying(false); }
+}
+
+function markPlaying(on) {
+  $('kplay').textContent = on ? 'pause' : 'play';
+  $('player').classList.toggle('playing', on); $('pplay').setAttribute('aria-label', on ? 'Pause the motion' : 'Play the motion');
+}
+
+const MOTION_MS = 3000; // from one end of the motion to the other, however many states it has
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Plays the motion from the state shown: once to its end, or there and back until it is paused. */
+function playMotion(once = false) {
+  stopKinetics();
+  const last = S.kin.states.length - 1; if (last < 1) return;
+  let p = easeBack(S.kinShown / last), dir = S.kinShown < last ? 1 : -1, then = null;
+  const step = (now) => {
+    p += dir * Math.min(100, then === null ? 0 : now - then) / MOTION_MS; then = now; // at most 0.1 s a frame: a page left and seen again goes on where it was
+    if (p >= 1 && once) { settleMotion(last); return; }
+    if (p >= 1) { p = 1; dir = -1; } else if (p <= 0) { p = 0; dir = 1; }
+    poseMotion(last * ease(p));
+    S.kinTimer = requestAnimationFrame(step);
+  };
+  S.kinTimer = requestAnimationFrame(step); markPlaying(true);
+}
+
+/** Draws the mechanism at t, counted in states. Between two states the figures stay those of the nearer one. */
+function poseMotion(t) {
+  const r = S.kin; if (!r) return;
+  const k = Math.round(t), m = between(r.states, t);
+  S.kinAt = t;
+  if (k !== S.kinShown) { S.kinShown = k; $('kfold').value = k; showKinText(k); drawKinPlot(); kinLegend(r.states[k]); }
+  S.viewer.moveCurves(m.a, m.b); applyOpacity();
+  if (m.util && r.envelope?.length && (S.kinColour || 'state') === 'state') S.viewer.colorCurves(m.util.slice(0, m.a.length).map(utilizationColor), m.util.slice(m.a.length).map(utilizationColor), null);
+  showFold(t, m.fold);
+}
+
+/** Comes to rest on a solved state, the only ones with figures and files. */
+function settleMotion(k) {
+  stopKinetics(); if (!S.kin) return;
+  $('kfold').value = k; showKinState(k); drawKinPlot(); updateExports(); describeModel();
+}
+
+function showFold(t, fold) {
+  $('pfold').value = t; $('pfold-out').textContent = `fold ${fold.toFixed(2)}`; $('pfold').setAttribute('aria-valuetext', `fold ${fold.toFixed(2)}`);
 }
 
 function kinOptions() {
@@ -1011,8 +1062,11 @@ async function runKinetics(live) {
     $('kin-result').classList.toggle('hidden', !S.kin);
     if (r.error) { $('kin-note').innerHTML = `<span class="bad">${r.error}</span>`; showResult(S.show); return; }
     r.metres = opts.toMetres;
-    $('kfold').max = last; S.kinShown = Math.round(at * last); $('kfold').value = S.kinShown;
+    const play = !live && !calm(); // a motion just asked for is watched from its start, unless the visitor's system asks for less movement
+    $('kfold').max = $('pfold').max = last; S.kinShown = play ? 0 : Math.round(at * last); $('kfold').value = S.kinShown;
     showResult(live ? S.show : 'motion');
+    if (!live && !viewMoved()) { S.viewer.stepBack(r.states.flatMap((s) => [...s.a, ...s.b])); S.cameraHome = S.viewer.getCamera(); } // the whole motion in the picture
+    if (play) playMotion(true);
     if (S.show !== 'motion') { showKinText(S.kinShown); drawKinPlot(); }
   });
 }
@@ -1027,6 +1081,12 @@ function colourKinLaths(st) {
   if (!elastic || mode === 'off') { S.viewer.colorCurves(null, null, null); showUtilLegend(false); return; }
   const u = mode === 'envelope' ? r.envelope : st.lathUtil, na = st.a.length;
   S.viewer.colorCurves(u.slice(0, na).map(utilizationColor), u.slice(na).map(utilizationColor), null);
+  kinLegend(st);
+}
+
+function kinLegend(st) {
+  const mode = S.kinColour || 'state';
+  if (mode === 'off' || !S.kin.envelope?.length || !st.lathUtil?.length) return;
   showUtilLegend(true, mode === 'envelope' ? 'strain envelope over the whole motion · 1 = limit' : `strain utilization at fold ${st.fold.toFixed(2)} · peak ${fmt(st.utilization, 2)} · 1 = limit`);
 }
 
@@ -1034,8 +1094,8 @@ function showKinState(k) {
   const r = S.kin; if (!r) return;
   k = Math.max(0, Math.min(r.states.length - 1, k));
   const st = r.states[k];
-  S.kinShown = k;
-  applyOpacity();
+  S.kinShown = S.kinAt = k;
+  applyOpacity(); showFold(k, st.fold);
   S.viewer.setCurves(st.a, st.b); hideFamilies();
   colourKinLaths(st);
   showKinText(k);
@@ -1366,6 +1426,7 @@ function describeModel() {
 }
 
 async function downloadPicture() {
+  if (S.kinTimer) settleMotion(S.kinShown); // the picture names the fold it shows
   const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
   S.viewer.setOverlayVisible('seed', false); // a handle, not part of the design
   const { url, scale } = S.viewer.screenshot();
@@ -1778,16 +1839,19 @@ async function main() {
   $('krecord').addEventListener('click', () => recordKinetics());
   if (!recordingMime()) { $('krecord').disabled = true; $('krecord').title = 'This browser cannot record the viewport (no MediaRecorder)'; }
   $('kplay').addEventListener('click', () => {
-    if (S.kinTimer) { stopKinetics(); return; }
+    if (S.kinTimer) { settleMotion(S.kinShown); return; }
     if (!S.kin) return;
     if (S.show !== 'motion') showResult('motion');
-    let k = +$('kfold').value, dir = 1;
-    $('kplay').textContent = 'pause';
-    S.kinTimer = setInterval(() => {
-      const n = S.kin.states.length;
-      k += dir; if (k >= n - 1) { k = n - 1; dir = -1; } else if (k <= 0) { k = 0; dir = 1; }
-      $('kfold').value = k; showKinState(k); drawKinPlot();
-    }, 140);
+    playMotion();
+  });
+  $('pplay').addEventListener('click', () => $('kplay').click());
+  // the fold over the model follows the finger between the states and comes to rest on the nearest; the arrow keys go state by state
+  $('pfold').addEventListener('input', () => { stopKinetics(); poseMotion(+$('pfold').value); });
+  $('pfold').addEventListener('change', () => settleMotion(Math.round($('pfold').value)));
+  $('pfold').addEventListener('keydown', (e) => {
+    const last = S.kin.states.length - 1, k = { ArrowRight: S.kinShown + 1, ArrowUp: S.kinShown + 1, PageUp: S.kinShown + 1, ArrowLeft: S.kinShown - 1, ArrowDown: S.kinShown - 1, PageDown: S.kinShown - 1, Home: 0, End: last }[e.key];
+    if (k === undefined) return;
+    e.preventDefault(); settleMotion(Math.max(0, Math.min(last, k)));
   });
 
   // file

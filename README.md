@@ -174,6 +174,7 @@ a **Mite Net** in between adds the lath profile for all of them.
 
 ### Unreleased
 
+- **Web app: a motion you can watch.** *Run the motion* now plays it, from the design to its end, instead of jumping to the last state; it moves smoothly between the solved states, and the view steps back to keep all of it in the picture. Play, pause and the fold sit on the model, on a phone too: drag the fold, or go state by state with the arrow keys. It always comes to rest on a solved state, the one the figures and the files belong to. *Record* saves the same smooth motion. A system set to reduced motion gets the end at once.
 - **Web app: the net stays on while you shape the surface.** Drag a shape slider or a loft point and the laths ride along on the surface, faded; they are traced when you pause. Before, they vanished at the first step, and on release the net was traced twice. The page also draws only when something changes, so it no longer keeps a processor core and the graphics card busy while you look at it.
 - **Web app: coarse webs no longer fail.** A web with too few laths to have diagonals (the loft at a spacing of 8 %) showed an error instead of its laths.
 

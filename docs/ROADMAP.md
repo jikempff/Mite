@@ -899,6 +899,14 @@ remains the self-test review page.
       results (structure, kinetics, kit) are not in the link, only their
       settings, so they are run again; picked supports are not in it either;
       a list of saved designs.
+- [x] App: a motion to watch — 2026-12-29. `js/motion.js` puts the laths on
+      the Catmull-Rom curve through the solved states (every second state left
+      out of a press is found again to 0.08 % of the model's size); 3 s from
+      end to end, eased; `#player` over the model; `settleMotion` always ends
+      on a solved state. Before: a jump to the last state, then 9 stills in
+      1.1 s, played from a button below the visible part of the panel. Open:
+      the drives are still told apart by words only; the motion is not in the
+      design link.
 - [x] App: the net rides along while the shape changes, and drawing on demand
       — 2026-12-28. `js/carry.js` gives every lath point its place in a
       triangle of the mesh it was traced on; while a slider or a loft point is

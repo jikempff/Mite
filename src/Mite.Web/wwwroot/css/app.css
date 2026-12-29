@@ -138,6 +138,16 @@ button, input, select { font: inherit; color: inherit; }
 .bad { color: var(--warn-text); }
 
 /* camera + hover + quality card */
+.player { display: flex; align-items: center; gap: 10px; max-width: 420px; padding: 4px 12px 4px 4px; pointer-events: auto; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+.player.hidden { display: none; }
+.player button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--bg); cursor: pointer; }
+.player button:disabled { opacity: 0.45; cursor: default; }
+.player svg { fill: currentColor; }
+.player .halt, .player.playing .go { display: none; }
+.player.playing .halt { display: inline; }
+.player input { flex: 1; min-width: 60px; accent-color: var(--ink); }
+.player output { min-width: 60px; text-align: right; color: var(--ink); }
+.stage.moving .hint:not(.keys) { display: none; } /* the player takes the place of the line on orbiting */
 .cam { position: absolute; right: 14px; bottom: 10px; display: flex; gap: 4px; }
 .cam button { font: 11px var(--sans); letter-spacing: 0.04em; border: 1px solid var(--line); background: var(--surface); color: var(--muted-text); border-radius: 999px; padding: 3px 9px; cursor: pointer; }
 .cam button:hover { color: var(--ink); border-color: var(--muted); }
@@ -218,7 +228,7 @@ button, input, select { font: inherit; color: inherit; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #share { min-width: 76px; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (hover: none) and (pointer: coarse) { .stage:not(:has(#gl:focus-visible)) .hint.touch { display: block; } .hint.mouse { display: none; } }
+@media (hover: none) and (pointer: coarse) { .stage:not(:has(#gl:focus-visible), .moving) .hint.touch { display: block; } .hint.mouse { display: none; } }
 
 /* phone and narrow windows: the model stays on screen while the controls scroll under it */
 @media (max-width: 860px) {
@@ -246,6 +256,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .shown button { padding: 6px 12px; font-size: 13px; }
   .steps { right: 14px; bottom: 8px; }
   .steps button { width: 44px; height: 32px; }
+  .player { max-width: none; margin-bottom: 4px; }
+  .player button { width: 38px; height: 38px; }
   .said { bottom: 48px; }
   .btn { padding: 9px 12px; font-size: 13px; }
   .chk { min-height: 32px; }
