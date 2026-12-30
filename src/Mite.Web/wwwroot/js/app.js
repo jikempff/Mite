@@ -4,6 +4,7 @@
 import { Kernel } from './kernel.js';
 import { Viewer } from './viewer.js';
 import { Color as THREE_COLOR } from 'three';
+import { netWords, keyButtons } from './key.js';
 import { diverging, sequential, utilizationColor, legendGradient, legendTicks, UTIL_STOPS } from './colormaps.js';
 import { Loft } from './loft.js';
 import { readMeshFile } from './loaders.js';
@@ -391,7 +392,7 @@ async function traceNet() {
   $('famB-row').classList.toggle('hidden', ['geodesic', 'streamMax', 'streamMin', 'isocurves'].includes(S.net));
   clearNetDecor();
   if (S.net === 'none') {
-    v.clearCurves(); v.clearOverlay('ends'); S.netData = null;
+    v.clearCurves(); v.clearOverlay('ends'); S.netData = null; showKey();
     $('net-stats').textContent = ''; $('net-warn').classList.add('hidden'); $('hud-net').textContent = ''; $('quality').classList.add('hidden'); $('spacing-count').textContent = '';
     $('end-legend')?.classList.add('hidden');
     await updateSeedHandle(); updateRecipe(); return;
@@ -571,8 +572,29 @@ function showResult(kind) {
     }
   }
   if (was !== kind) $('hud-hover').textContent = '';
-  showSwitch(); markOld(); updateExports();
+  showSwitch(); showKey(); markOld(); updateExports();
   if (S.busy <= 0) describeModel();
+}
+
+/** The key names the family colours, so it is there while the laths wear them: not under strain, stress or an empty net. */
+function showKey() {
+  const f = currentFamilies(), had = document.activeElement?.dataset?.fam;
+  const painted = S.show === 'structure' || (S.show === 'motion' && S.kinColour !== 'off') || (S.show === 'net' && !!S.lathUtil && $('colorutil').checked);
+  $('key').classList.toggle('hidden', !S.netData || painted);
+  const green = { seed: seedRelevant(), start: seedRelevant() && !directionRelevant(), knob: directionRelevant() }; // the help lists only what this net has
+  $('help').querySelectorAll('[data-help]').forEach((e) => e.classList.toggle('hidden', !green[e.dataset.help]));
+  if (!S.netData) { $('help-what').textContent = ''; return; }
+  $('key-fams').innerHTML = keyButtons([['A', f.a], ['B', f.b], ['G', f.g]].map(([id, c]) => ({ id, count: c.length, on: $('fam' + id).checked })), S.net === 'isocurves' ? 'curve' : 'lath');
+  if (had) $('key-fams').querySelector(`[data-fam=${had}]`)?.focus({ preventScroll: true }); // the button just pressed was drawn anew
+  $('key-what').textContent = netWords(S.net, { diagonals: f.g.length > 0, pieces: S.show === 'pieces' });
+  $('help-what').textContent = netWords(S.net, { diagonals: f.g.length > 0 });
+}
+
+function showHelp(on) {
+  const held = $('help').contains(document.activeElement);
+  $('help').classList.toggle('hidden', !on); $('stage').classList.toggle('helping', on);
+  $('help-open').setAttribute('aria-expanded', on ? 'true' : 'false');
+  if (!on && held) $('help-open').focus({ preventScroll: true });
 }
 
 /** The switch over the model: there once a result is, with the ones that are computed. */
@@ -1713,7 +1735,7 @@ async function main() {
   S.viewer.onDirectionDragEnd = () => { if (S.net !== 'none') traceNet(); };
   $('shown').innerHTML = Object.entries(RESULTS).map(([k, what]) => `<button data-show="${k}" title="Show ${what}">${k}</button>`).join('');
   $('shown').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { showResult(b.dataset.show); refresh(); } });
-  document.querySelectorAll('.cam button').forEach((b) => b.addEventListener('click', () => S.viewer.view(b.dataset.view)));
+  document.querySelectorAll('.cam [data-view]').forEach((b) => b.addEventListener('click', () => S.viewer.view(b.dataset.view)));
 
   // analysis
   $('modes').addEventListener('click', (e) => {
@@ -1761,6 +1783,11 @@ async function main() {
   $('panels-fixborder').addEventListener('change', () => { if (S.panels?.planarized) runPanels(true); });
   $('planarize').addEventListener('click', () => { $('panels').checked = true; showResult('net'); runPanels(true); });
   const famToggle = (f, id) => () => { if (S.show === 'pieces') { S.viewer.setOverlayVisible(`piece${f}0`, $(id).checked); S.viewer.setOverlayVisible(`piece${f}1`, $(id).checked); } else S.viewer.setFamilyVisible(f, $(id).checked); };
+  $('key-fams').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) $('fam' + b.dataset.fam).click(); }); // the panel's own switch, so undo and the results follow
+  for (const f of ['A', 'B', 'G']) $('fam' + f).addEventListener('change', showKey);
+  $('help-open').addEventListener('click', () => showHelp($('help').classList.contains('hidden')));
+  $('help-close').addEventListener('click', () => showHelp(false));
+  $('stage').addEventListener('keydown', (e) => { if (e.key === 'Escape') showHelp(false); });
   $('famA').addEventListener('change', famToggle('A', 'famA'));
   $('famB').addEventListener('change', famToggle('B', 'famB'));
 

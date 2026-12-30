@@ -27,6 +27,7 @@
 //  18. Without a mouse: names, chip groups and shape list by key, the model turned and its laths picked by key, text contrast.
 //  19. Drawing only when the picture changes, laths that ride along with a dragged shape, one trace on release, a web without diagonals.
 //  20. The motion played between its solved states, its player on the model, the view that takes it in, and rest on solved states.
+//  21. The key on the model (colours, counts, plain words, families switched there) and the help for this net; both fit on a phone.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -853,6 +854,63 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   await mo.emulateMedia({ reducedMotion: 'reduce' }); await mo.evaluate(() => { window.__seen = []; }); await mo.click('#kinrun'); await idle(); const q = await rest();
   check(q.at === seen.last && (await mo.evaluate(() => window.__seen.length)) === 0, 'with reduced motion asked for, the end is shown at once');
   await mo.close();
+  }
+
+  // 21. the key and the help on the model: colours, counts and plain words that follow the net, families switched there, the key gone when the laths wear other colours
+  {
+  const kc = await browser.newContext({ viewport: { width: 1024, height: 768 }, reducedMotion: 'reduce' });
+  const ky = await kc.newPage(); ky.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => ky.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  await ky.goto(`${base}/index.html?v=${Date.now()}#spacing=8`); await idle();
+  const key = () => ky.evaluate(() => {
+    const S = window.__mite, shown = (e) => !!e && e.getClientRects().length > 0, rgb = (q) => getComputedStyle(document.querySelector(q)).backgroundColor;
+    const line = (f) => { const o = S.viewer.curveObjects.find((c) => c.family === f); if (!o) return null; const h = o.line.material.color.getHexString(); return `rgb(${[0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(', ')})`; };
+    const fams = [...document.querySelectorAll('#key-fams button')].map((b) => ({ id: b.dataset.fam, n: +b.querySelector('span').textContent, on: b.getAttribute('aria-pressed') === 'true', name: b.getAttribute('aria-label'), colour: rgb(`#key-fams [data-fam=${b.dataset.fam}] .sw`) === line(b.dataset.fam),
+      drawn: S.viewer.curveObjects.filter((c) => c.family === b.dataset.fam).length, seen: S.viewer.curveObjects.filter((c) => c.family === b.dataset.fam && c.line.visible).length }));
+    return { shown: shown(document.getElementById('key')), fams, words: document.getElementById('key-what').textContent, box: ['famA', 'famB', 'famG'].map((i) => document.getElementById(i).checked) };
+  });
+  const k0 = await key();
+  check(k0.shown && k0.fams.map((f) => f.id).join('') === 'AB' && k0.fams.every((f) => f.n === f.drawn && f.n > 0 && f.colour && f.on && f.name === `family ${f.id}, ${f.n} laths`) && /upright/.test(k0.words), `the key names both families in the colours and numbers of the model (${k0.fams.map((f) => f.name).join('; ')})`);
+  await ky.focus('#key-fams [data-fam=B]'); await ky.keyboard.press('Enter'); const k1 = await key(), held = await ky.evaluate(() => document.activeElement?.dataset?.fam);
+  await ky.click('#undo'); await idle(); const k2 = await key();
+  check(!k1.fams[1].on && k1.fams[1].seen === 0 && k1.fams[0].seen > 0 && !k1.box[1] && held === 'B' && k2.fams[1].on && k2.fams[1].seen === k2.fams[1].n && k2.box[1], 'a family is hidden from the key, the panel and undo follow, and the button keeps the focus');
+  await ky.uncheck('#famA'); const k3 = await key(); await ky.check('#famA');
+  check(!k3.fams[0].on, 'the key follows the switch in the panel');
+  await ky.check('#diagonals'); await idle(); const k4 = await key();
+  check(k4.fams.length === 3 && k4.fams[2].id === 'G' && k4.fams[2].colour && k4.fams[2].n === k4.fams[2].drawn && /third family/.test(k4.words), `the diagonals join the key (${k4.fams[2]?.name})`);
+  await ky.uncheck('#diagonals'); await idle();
+  // other colours on the laths: no key to the wrong colours
+  await ky.check('#colorutil'); await idle(); const u1 = await key(); await ky.uncheck('#colorutil'); await idle(); const u2 = await key();
+  await ky.click('#kinrun'); await idle(); const m1 = await key(); await ky.click('#kcolour [data-kc=off]'); const m2 = await key(); await ky.click('#shown [data-show=net]'); const m3 = await key();
+  check(!u1.shown && u2.shown && !m1.shown && m2.shown && m2.fams.every((f) => f.colour) && m3.shown, 'the key goes while the laths are coloured by strain, and comes back with the family colours');
+  // every net has its words; a net of one family has one entry
+  const words = {};
+  for (const n of ['conjugate', 'geodesic', 'geodesicBoth', 'streamMax', 'streamMin', 'chebyshev', 'isocurves']) { await ky.click(`#nets [data-net=${n}]`); await idle(); words[n] = await key(); }
+  check(Object.values(words).every((k) => k.shown && k.words.length > 30 && !/undefined/.test(k.words) && k.fams.every((f) => f.n === f.drawn && f.colour)) && words.geodesic.fams.length === 1 && words.chebyshev.fams.length === 2, `each net says what its curves are (${Object.entries(words).map(([n, k]) => `${n} ${k.fams.length}`).join(', ')})`);
+  await ky.click('#nets [data-net=none]'); await ky.waitForFunction(() => !window.__mite.netData, null, { timeout: 60000 });
+  check(!(await key()).shown, 'without a net there is no key');
+  // the help: opened by its button, lists what this net has, closed by Escape with the focus back
+  await ky.click('#nets [data-net=asymptotic]'); await idle();
+  const help = () => ky.evaluate(() => { const seen = (e) => e.getClientRects().length > 0; return { open: seen(document.getElementById('help')), rows: [...document.querySelectorAll('#help dt')].filter(seen).map((e) => e.textContent), exp: document.getElementById('help-open').getAttribute('aria-expanded'), focus: document.activeElement.id, hint: seen(document.querySelector('.hint.mouse')) }; });
+  const h0 = await help(); await ky.click('#help-open'); const h1 = await help();
+  await ky.focus('#help-close'); await ky.keyboard.press('Escape'); const h2 = await help();
+  await ky.click('#nets [data-net=geodesic]'); await idle(); await ky.click('#help-open'); const h3 = await help(); await ky.click('#help-close');
+  check(!h0.open && h0.hint && h1.open && h1.exp === 'true' && !h1.hint && h1.rows.includes('green point') && !h1.rows.includes('drag the green knob') && !h2.open && h2.exp === 'false' && h2.focus === 'help-open' && h3.rows.includes('drag the green knob') && !h3.rows.includes('green point'), `the help lists what can be done with this net (${h1.rows.join(', ')})`);
+  await ky.mouse.move(300, 300); await ky.mouse.down(); await ky.mouse.move(340, 310, { steps: 3 }); await ky.mouse.up();
+  check(!(await help()).hint, 'once the model was turned, the line on turning it is gone');
+  await kc.close();
+  // phone: everything on the model fits, apart and inside it, with the help open too
+  const kp = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const kq = await kp.newPage(); kq.on('pageerror', (e) => errors.push(e.message));
+  await kq.goto(`${base}/index.html?v=${Date.now()}#spacing=8&diagonals=1`); await kq.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  await kq.tap('#help-open');
+  const fit = await kq.evaluate(() => {
+    const st = document.getElementById('stage').getBoundingClientRect(), r = ['#help', '#key', '.cam', '.steps'].map((q) => document.querySelector(q).getBoundingClientRect());
+    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return { apart: r.every((a, i) => r.every((b, j) => i >= j || !hit(a, b))), inside: r.every((a) => a.width > 0 && a.left >= 0 && a.right <= innerWidth && a.top >= st.top && a.bottom <= st.bottom), fams: document.querySelectorAll('#key-fams button').length, tall: Math.min(...[...document.querySelectorAll('#key-fams button')].map((b) => b.offsetHeight)), touch: [...document.querySelectorAll('#help dt')].filter((e) => e.getClientRects().length).map((e) => e.textContent) };
+  });
+  check(fit.apart && fit.inside && fit.fams === 3 && fit.tall >= 28 && fit.touch.includes('press and hold') && !fit.touch.includes('scroll'), `phone: key, help and view buttons fit side by side on the model (${JSON.stringify(fit)})`);
+  await kp.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));

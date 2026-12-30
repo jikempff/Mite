@@ -899,6 +899,13 @@ remains the self-test review page.
       results (structure, kinetics, kit) are not in the link, only their
       settings, so they are run again; picked supports are not in it either;
       a list of saved designs.
+- [x] App: the model says what it shows — 2026-12-30. `js/key.js` holds a
+      sentence per net and draws the family buttons, `showKey` (called from
+      `showResult`) hides them while strain or stress colours the laths; `?`
+      opens the help. Before: red and blue were explained only in the panel,
+      below the fold, and the instructions offered a green knob that the
+      opening net does not have. Open: the key is not in the exported picture;
+      the panel's own notes on each net are still long and technical.
 - [x] App: a motion to watch — 2026-12-29. `js/motion.js` puts the laths on
       the Catmull-Rom curve through the solved states (every second state left
       out of a press is found again to 0.08 % of the model's size); 3 s from

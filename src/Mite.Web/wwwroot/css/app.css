@@ -45,8 +45,30 @@ button, input, select { font: inherit; color: inherit; }
 .hud { position: absolute; font: 12px/1.4 var(--mono); letter-spacing: 0.02em; color: var(--muted-text); pointer-events: none; }
 .hud-tl { top: 12px; left: 14px; }
 .hud-tr { top: 12px; right: 14px; text-align: right; }
-.hud-bl { bottom: 10px; left: 14px; right: 300px; display: flex; flex-direction: column; gap: 6px; }
-.hint { color: var(--faint-text); }
+.hud-bl { bottom: 10px; left: 14px; right: 332px; display: flex; flex-direction: column; gap: 6px; }
+.hint { color: var(--muted-text); }
+.hud-bl .hint { align-self: flex-start; padding: 2px 8px; margin-left: -8px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 82%, transparent); }
+.stage.used .hint { display: none; } /* read once, then out of the way of the model; the ? brings the whole list */
+.stage.helping .hint, .stage.helping #key-what { display: none; }
+/* what the colours are, and how to use the model */
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; align-self: flex-start; }
+.key.hidden { display: none; }
+#key-fams { display: flex; gap: 4px; }
+.key button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; font: 12px var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+.key button:hover { border-color: var(--muted); }
+.key button span { color: var(--muted-text); }
+.key button .sw { width: 14px; height: 4px; }
+.key button[aria-pressed=false] { color: var(--muted-text); text-decoration: line-through; }
+.key button[aria-pressed=false] .sw { opacity: 0.3; }
+#key-what { padding: 2px 8px; margin-left: -8px; border-radius: 6px; color: var(--ink); background: color-mix(in srgb, var(--bg) 82%, transparent); }
+.help { position: relative; align-self: flex-start; max-width: 400px; padding: 12px 40px 12px 14px; font: 13px/1.45 var(--sans); letter-spacing: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; pointer-events: auto; }
+.help.hidden, .help .touch, .help p:empty { display: none; }
+.help p { margin: 0 0 8px; }
+.help dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; }
+.help dt { font-weight: 500; }
+.help dd { margin: 0; color: var(--muted-text); }
+#help-close { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; background: none; font-size: 18px; color: var(--muted-text); cursor: pointer; }
+#help-close:hover { color: var(--ink); }
 /* colour-bar legends in the viewport (scoped: the panel's marker legend below shares the class and used to shrink this bar to 9 px) */
 .hud-bl .legend { display: inline-flex; align-items: center; gap: 8px; pointer-events: none; }
 .hud-bl .legend i { display: inline-block; position: relative; width: 200px; height: 8px; border-radius: 3px; border: 1px solid var(--line); margin: 0; }
@@ -158,7 +180,7 @@ button, input, select { font: inherit; color: inherit; }
 .shown button.old::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--warn); vertical-align: middle; }
 .shown button.on { background: var(--ink); color: var(--bg); }
 /* undo and redo, beside the views; what they did is said just above them */
-.steps { position: absolute; right: 214px; bottom: 10px; display: flex; gap: 4px; }
+.steps { position: absolute; right: 246px; bottom: 10px; display: flex; gap: 4px; }
 .steps button { display: grid; place-items: center; width: 30px; height: 24px; padding: 0; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; cursor: pointer; }
 .steps button:hover:not(:disabled) { border-color: var(--muted); }
 .steps button:disabled { color: var(--faint-text); opacity: 0.55; cursor: default; }
@@ -228,7 +250,7 @@ button, input, select { font: inherit; color: inherit; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #share { min-width: 76px; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (hover: none) and (pointer: coarse) { .stage:not(:has(#gl:focus-visible), .moving) .hint.touch { display: block; } .hint.mouse { display: none; } }
+@media (hover: none) and (pointer: coarse) { .stage:not(:has(#gl:focus-visible), .moving, .used, .helping) .hint.touch { display: block; } .hint.mouse, .help .mouse { display: none; } .help .touch { display: grid; } }
 
 /* phone and narrow windows: the model stays on screen while the controls scroll under it */
 @media (max-width: 860px) {
@@ -247,8 +269,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .hud-tr { top: 30px; left: 14px; right: auto; text-align: left; }
   .hud-hover { top: 48px; right: 14px; }
   .hud-bl { bottom: 40px; right: 14px; }
-  .stage .hint { transition: opacity 0.4s; }
-  .stage.used .hint { opacity: 0; } /* read once, then out of the way of the model */
+  #key-what { display: none; } /* the help says it */
+  .key button { padding: 7px 12px; }
+  .help { max-width: none; align-self: stretch; }
   .cam { bottom: 8px; left: 14px; right: auto; }
   .chips button, .chips.small button { padding: 7px 12px; font-size: 13px; }
   .cam button { padding: 5px 11px; }
