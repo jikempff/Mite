@@ -269,7 +269,7 @@ public class NetKineticsComponent : MiteComponent
         int anchor = fixedIdx.Count > 0 ? fixedIdx[0] : net.NearestNode(net.Nodes.Aggregate(Vec3d.Zero, (a, b) => a + b) / net.Nodes.Length);
         var normal = MeshConvert.ToVec3d(slideNormal);
         string deployLine = "";
-        ScissorNet.Result? press = null;
+        ScissorNet.Result? press = null; ScissorNet? pressNet = null; ScissorNet.Options? pressedWith = null;
         if (flatten)
         {
             var pressOpt = opt;
@@ -288,6 +288,7 @@ public class NetKineticsComponent : MiteComponent
             else
             {
                 press = net.Solve(pressOpt);
+                pressNet = net; pressedWith = pressOpt;
                 if (press.Cancelled) { AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "Cancelled with Esc during the press."); return; }
                 var flat = press.Last;
                 deployLine = $"Pressed flat first: joint spacing drift {flat.LengthDrift:E1}, height left {flat.Nodes.Max(p => Math.Abs(Vec3d.Dot(p - net.Nodes[anchor], normal))):G3}; ";
@@ -460,7 +461,8 @@ public class NetKineticsComponent : MiteComponent
         // and then the deployment (the kit off the table, 0 … 1) — on one fold axis; otherwise the run as solved
         var motion = press != null
             ? KineticMotion.Sequence(net, strainOpt, ("press", press.States), ("deployment", result.States))
-            : new KineticMotion(net, result.States, strainOpt);
+                .WithDrives(KineticDrive.Analyze(pressNet!, press.States, KineticStrain.Analyze(pressNet!, press, strainOpt), pressedWith!, toMeters), drive)
+            : new KineticMotion(net, result.States, strainOpt).WithDrives(drive);
         if (press != null)
             sb.Append($"\nMotion output: the press at Fold −1 (the design) … 0 (the kit flat on the table, {press.States.Count} states) then the deployment at 0 … {last.Fold:0.##} ({result.States.Count} states) — slide Kinetic State from −1 to 1 for the whole assembly");
         DA.SetData(11, sb.ToString());

@@ -2719,9 +2719,30 @@ Plan
       least-squares forces, or one perturbed solve per driver); joint friction
       (a moment per joint × its rotation adds to the work; needs a measured
       value); the reaction at the supports; `Force` in Kinetic State at the
-      fold on its slider; the force curve in the app's energy diagram and the
+      fold on its slider (done 2026-12-30, below); the force curve in the app's energy diagram and the
       bench; the energy-minimising solve above, which can only lower Π where
       the net is not a one-degree-of-freedom mechanism.
+- [x] Kinetic State between the solved states — 2026-12-30, UX.
+      `KineticMotion.At` reads a cubic Hermite curve through the states of the
+      stage (slopes from the quartic through the five nearest, folds may be
+      uneven) instead of the chord. Huynh 1991 (NASA TM 103789): the curve is
+      fourth order with slopes of third order or better, third order with
+      three-point slopes (Catmull & Rom 1974). Largest error on the exact
+      hyperboloid motion, 5 / 9 / 17 states: chord 1.0e-3 / 2.6e-4 / 6.5e-5,
+      three-point 3.5e-5 / 4.5e-6 / 5.7e-7, five-point 2.4e-7 / 1.2e-8 /
+      6.5e-10. On the 3-fold Enneper kit (every second state left out and
+      found again, error in joint spacings): from the third step on the
+      deployment at most 1.0e-2 (chord 3.5e-2), from the fourth 3.2e-4 (chord
+      2.3e-2); in the first step out of the flat state 0.27 (chord 0.50),
+      because the net leaves a bifurcation there and no interpolation through
+      the states knows how. A step where the curve keeps the joint spacing
+      worse than the chord is read on the chord. `WithDrives` / `ForceAt`
+      carry the drivers' force of each stage; Kinetic State `Force` (12)
+      appended; the press now has its drive analysed too.
+      Open: denser steps just after the flat state (steps by arc length along
+      the motion instead of by fold); projecting a reading back onto the hinge
+      constraints (Hauser 2013), the only way to an exact in-between state; the
+      app's player (`js/motion.js`) uses three-point slopes, enough for the eye.
 - [ ] Then the design side of Wan et al.: given a target family of surfaces
       (open/closed canopy), find the net whose motion passes through both —
       alternate the kinetic solve with the layout solve.

@@ -649,9 +649,11 @@ Kinetics' `Mo` Motion output (appended) into it and put `Fo` on a slider: you ge
 the laths, joints, normals and scissor angles at that fold, each lath's strain
 utilization (`Ul` → Lath Preview), the strain energy and a Mite Net for Lath
 Sweep, Net Joints or Flat Kit — without solving the motion again. At a solved
-state the reading is exact; between states it is interpolated and `Dr` says how
-far the joint spacing then is from exact (halve the step and it drops four
-times). With `Fl` Flatten and `Dp` Deploy on, the Motion is the **whole
+state the reading is exact; between states every joint runs on a smooth curve
+through its solved places and `Dr` says how far the joint spacing then is from
+exact (halve the step and it drops about sixteen times). `Fc` Force is what each
+driver does at that fold: positive when the net resists, negative when it runs
+ahead and has to be held back. With `Fl` Flatten and `Dp` Deploy on, the Motion is the **whole
 assembly on one axis**: slide `Fo` from −1 (the design) through 0 (the kit
 pressed flat on the table) to 1 (deployed) — the press keeps its fold spacing
 below 0, the deployment reads at 0 … 1 exactly as it does alone, and the `Sg`

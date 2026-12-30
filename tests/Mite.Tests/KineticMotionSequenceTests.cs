@@ -76,7 +76,7 @@ public class KineticMotionSequenceTests
         // fractions within a stage
         Assert.Equal(0.75, s0.Fraction(-0.25), 12); Assert.Equal(0, s0.Fraction(-1), 12); Assert.Equal(1, s0.Fraction(0.3), 12);
         Assert.Equal(0.5, s1.Fraction(0.5), 12);
-        // between states within a stage: the chord, bracketed inside that stage
+        // between states within a stage: the curve, bracketed inside that stage
         var mid = m.At(-0.125, out bracket, out t);
         Assert.Equal(3, bracket); Assert.Equal(0.5, t, 9);
         Assert.InRange(MaxError(mid, Exact(37.5, 0)), 1e-9, 1e-2);
@@ -194,7 +194,7 @@ public class KineticMotionSequenceTests
             Assert.True(hh <= prev + 1e-6 * h, $"the press should flatten monotonically: {hh:E2} after {prev:E2} at fold {f}");
             prev = hh;
         }
-        // readings between solved states of both stages are chords with a small spacing drift
+        // readings between solved states of both stages keep the joint spacing
         double worst = 0;
         foreach (double f in new[] { -0.9, -0.55, -0.3, -0.05, 0.05, 0.35, 0.65, 0.95 })
         {

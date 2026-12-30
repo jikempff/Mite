@@ -20,8 +20,8 @@ public class KineticStateComponent : MiteComponent
         : base("Kinetic State", "State",
             "Reads one moment of a motion solved by Net Kinetics: wire its Motion output here and slide Fold. You get the laths, joints, normals and " +
             "scissor angles at that fold, each lath's strain utilization and the strain energy, and a Mite Net to pass on (Lath Sweep, Net Joints, Flat Kit) — " +
-            "without solving the motion again. At a solved state the reading is exact; between two states the net is interpolated, and Drift tells how far " +
-            "the joint spacing is then from exact (it falls with the square of the step: raise Steps on Net Kinetics when it matters). " +
+            "without solving the motion again. At a solved state the reading is exact; between two states every joint runs on a smooth curve through its solved places, and Drift tells how far " +
+            "the joint spacing is then from exact (raise Steps on Net Kinetics when it matters). Force is what the drivers have to do at that moment. " +
             "Animate the Fold slider (right-click › Animate) to record the motion. A motion solved with Flatten and Deploy is the whole assembly on one axis — the press at Fold −1 (the design) … 0 (the kit flat on the table), " +
             "the deployment at 0 … 1 — and Stage says which operation the moment belongs to.",
             "Kinetics", "KineticState") { }
@@ -44,10 +44,11 @@ public class KineticStateComponent : MiteComponent
         pManager.AddNumberParameter("LathUtil", "Ul", "Each lath's peak strain utilization at Fold (A laths first, then B) — wire into Lath Preview", GH_ParamAccess.list);
         pManager.AddNumberParameter("Utilization", "U", "Peak strain utilization over all laths at Fold (1 = MaxStrain)", GH_ParamAccess.item);
         pManager.AddNumberParameter("Energy", "En", "Strain energy at Fold in joules (plus the self-weight potential when Density is set)", GH_ParamAccess.item);
-        pManager.AddNumberParameter("Drift", "Dr", "Largest relative change of a joint spacing at Fold: ≈ 0 at a solved state, the chord error between states", GH_ParamAccess.item);
+        pManager.AddNumberParameter("Drift", "Dr", "Largest relative change of a joint spacing at Fold: the solver's own at a solved state, plus the error of the curve between states", GH_ParamAccess.item);
         RegisterNetOutput(pManager, "The net at Fold (kind Kinetic, the section the motion is read with, no surface)"); // 9
         pManager.AddTextParameter("Report", "R", "Where the reading lies in the motion and what it shows", GH_ParamAccess.item);
         pManager.AddTextParameter("Stage", "Sg", "The operation the fold belongs to (appended 2026-11-11): \"press\" or \"deployment\" of an assembly solved with Flatten and Deploy, \"motion\" for a plain run — and how far through it, as \"press 60 %\"", GH_ParamAccess.item); // 11
+        pManager.AddNumberParameter("Force", "Fc", "What each driver does at Fold, all sharing it equally: a force in N, or a moment in N·m where scissors are opened (the Report names the unit). Positive = the net resists and is pushed on, negative = it runs ahead and is held back, 0 = it stands by itself. Without friction; the weight counts when Density is set on Net Kinetics. Empty where no driver moves, or where forces and moments drive together", GH_ParamAccess.item); // 12, appended 2026-12-30
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -114,9 +115,16 @@ public class KineticStateComponent : MiteComponent
             if (!e.Buildable) AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, $"Laths exceed MaxStrain at Fold {st.Fold:0.###}: peak utilization {e.MaxUtilization:0.00}.");
         }
         else sb.AppendLine("The motion carries no section: no elastic reading.");
+        double force = motion.ForceAt(fold, out var driveKind);
+        if (!double.IsNaN(force))
+        {
+            string unit = driveKind == KineticDrive.DriveKind.Moment ? "N·m at each scissor" : "N at each driver";
+            sb.AppendLine($"Drive: {Math.Abs(force):G3} {unit}{(force > 0 ? ", the net resists" : force < 0 ? ", holding the net back" : ": the net stands by itself")} (without friction)");
+            DA.SetData(12, force);
+        }
         DA.SetData(8, drift);
         if (t > 0 && drift > 0.01)
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, $"Between states the joint spacing drifts {drift:P1}: raise Steps on Net Kinetics for an exact reading here.");
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, $"The joint spacing drifts {drift:P1} between these states: raise Steps on Net Kinetics for an exact reading here.");
         var polysA = polys.Take(net.CountA).ToList();
         var polysB = polys.Skip(net.CountA).ToList();
         DA.SetData(9, new MiteNetGoo(new LathNet(null, polysA, polysB, NetKind.Kinetic, net.Scale, profile, profile)));

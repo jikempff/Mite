@@ -11,10 +11,21 @@ namespace Mite.Core.Kinetics;
 /// at any fold: one moment of the motion for drawing, baking or checking.
 ///
 /// At a solved state the reading is that state exactly. Between two solved
-/// states the nodes are interpolated linearly and the normals linearly then
-/// re-normalised; the joint spacing then drifts by O(Δ²) of the step (a chord
-/// of the motion, not the motion), which <see cref="SpacingDrift"/> reports so
-/// the user can raise the number of steps when it matters.
+/// states every node runs on a cubic Hermite curve through its solved places,
+/// and the normals likewise, then re-normalised. The curve passes through each
+/// state without a kink, so the motion plays smoothly within a stage. Its
+/// slope at a state is that of the polynomial through the five nearest states
+/// of the stage (fewer when the stage has fewer: three give a parabola, two
+/// the chord). Huynh 1991, Accurate Monotone Cubic Interpolation (NASA TM
+/// 103789): a cubic Hermite interpolant is fourth-order accurate with
+/// derivatives that are third-order or better, third-order with second-order
+/// ones — so the three-point slope of Catmull &amp; Rom 1974 (A class of local
+/// interpolating splines) would lose an order. The curve still leaves the
+/// constraints between the states (Hauser 2013, Fast Interpolation and
+/// Time-Optimization on Implicit Contact Submanifolds, projects it back; here
+/// it is only measured): <see cref="SpacingDrift"/> reports by how much. Where
+/// the curve would stretch the laths more than the chord does — beside a state
+/// the solver did not finish, or a jump — that step is read on the chord.
 ///
 /// A motion may be a <b>sequence of stages</b> solved one after the other on
 /// the same net — the assembly of a kit: the design pressed flat onto the
@@ -68,6 +79,11 @@ public sealed class KineticMotion
     public KineticStrain.Options? Strain { get; }
     /// <summary>The operations the motion is made of, in order: one stage named "motion" for a plain run, the named stages of a <see cref="Sequence"/>.</summary>
     public IReadOnlyList<Stage> Stages { get; }
+    /// <summary>What the drivers do in each stage, one entry per <see cref="Stages"/>; null where it was not analysed. Set by <see cref="WithDrives"/>.</summary>
+    public IReadOnlyList<KineticDrive.Result?> Drives { get; private set; }
+
+    // per step between two states: 0 = not looked at yet, 1 = the curve, 2 = the chord
+    private readonly int[] _reading;
 
     public KineticMotion(ScissorNet net, IReadOnlyList<ScissorNet.State> states, KineticStrain.Options? strain = null)
         : this(net, states, strain, null) { }
@@ -83,6 +99,37 @@ public sealed class KineticMotion
         States = states.ToList();
         Strain = strain;
         Stages = stages ?? new[] { new Stage("motion", States[0].Fold, States[States.Count - 1].Fold, 0, States.Count - 1) };
+        Drives = new KineticDrive.Result?[Stages.Count];
+        _reading = new int[States.Count];
+    }
+
+    /// <summary>The same motion carrying what the drivers do (<see cref="KineticDrive.Analyze"/>), one result per stage in order; null for a stage that was not analysed.</summary>
+    public KineticMotion WithDrives(params KineticDrive.Result?[] drives)
+    {
+        if (drives == null) throw new ArgumentNullException(nameof(drives));
+        if (drives.Length != Stages.Count) throw new ArgumentException($"One drive per stage is needed: {Stages.Count} stages, {drives.Length} drives.", nameof(drives));
+        for (int i = 0; i < drives.Length; i++)
+            if (drives[i] is { } d && d.Force.Length != Stages[i].StateCount)
+                throw new ArgumentException($"Stage \"{Stages[i].Name}\" has {Stages[i].StateCount} states, its drive {d.Force.Length}.", nameof(drives));
+        return new KineticMotion(Net, States, Strain, Stages) { Drives = drives.ToArray() };
+    }
+
+    /// <summary>
+    /// The drivers' common force (N) or moment (N·m, see <paramref name="kind"/>) at <paramref name="fold"/>, linear
+    /// between the solved states — as exact as the states' own values, which are second order in the step. NaN when the
+    /// stage carries no drive, no driver moves there, or forces and moments drive together. Positive = the net resists.
+    /// </summary>
+    public double ForceAt(double fold, out KineticDrive.DriveKind kind)
+    {
+        var stage = StageAt(fold);
+        int i = 0; while (!ReferenceEquals(Stages[i], stage)) i++;
+        var drive = Drives[i];
+        kind = drive?.Kind ?? KineticDrive.DriveKind.None;
+        if (drive == null) return double.NaN;
+        Locate(fold, out int k, out double t);
+        k = Math.Max(stage.FirstState, Math.Min(stage.LastState, k)) - stage.FirstState;
+        double a = drive.Force[k];
+        return t > 0 && k + 1 < drive.Force.Length ? a + t * (drive.Force[k + 1] - a) : a;
     }
 
     /// <summary>
@@ -157,22 +204,102 @@ public sealed class KineticMotion
     /// </summary>
     public ScissorNet.State At(double fold, out int bracket, out double t)
     {
+        fold = Locate(fold, out bracket, out t);
+        if (t == 0) return Copy(States[bracket], fold);
+        if (_reading[bracket] == 0) _reading[bracket] = CurveHolds(bracket) ? 1 : 2;
+        return Between(bracket, t, fold, _reading[bracket] == 1);
+    }
+
+    /// <summary>Clamps the fold and finds the solved state at or before it, with the fraction of the step run since.</summary>
+    private double Locate(double fold, out int bracket, out double t)
+    {
         if (double.IsNaN(fold)) fold = LastFold;
         fold = Math.Max(FirstFold, Math.Min(LastFold, fold));
         int k = 0;
         while (k + 1 < States.Count && States[k + 1].Fold <= fold) k++;
-        bracket = k;
-        if (k + 1 >= States.Count) { t = 0; return Copy(States[k], fold); }
-        var a = States[k]; var b = States[k + 1];
-        double span = b.Fold - a.Fold;
-        t = span > 0 ? (fold - a.Fold) / span : 0;
-        if (t <= 1e-12) { t = 0; return Copy(a, fold); }
-        if (t >= 1 - 1e-12) { bracket = k + 1; t = 0; return Copy(b, fold); }
-        double u = t;
-        var st = new ScissorNet.State { Fold = fold };
-        st.Nodes = a.Nodes.Select((p, i) => p + u * (b.Nodes[i] - p)).ToArray();
-        st.Normals = a.Normals.Select((n, i) => (n + u * (b.Normals[i] - n)).Normalized()).ToArray();
-        return st;
+        bracket = k; t = 0;
+        if (k + 1 >= States.Count) return fold;
+        double span = States[k + 1].Fold - States[k].Fold;
+        t = span > 0 ? (fold - States[k].Fold) / span : 0;
+        if (t <= 1e-12) t = 0;
+        else if (t >= 1 - 1e-12) { bracket = k + 1; t = 0; }
+        return fold;
+    }
+
+    /// <summary>Whether the curve keeps the joint spacing in step k at least as well as the chord, or as the solved states at its ends.</summary>
+    private bool CurveHolds(int k)
+    {
+        double curve = 0, limit = Math.Max(SpacingDrift(States[k]), SpacingDrift(States[k + 1]));
+        foreach (double u in new[] { 0.25, 0.5, 0.75 })
+        {
+            curve = Math.Max(curve, SpacingDrift(Between(k, u, 0, true)));
+            limit = Math.Max(limit, SpacingDrift(Between(k, u, 0, false)));
+        }
+        return curve <= limit + 1e-9;      // false for NaN too
+    }
+
+    private ScissorNet.State Between(int k, double u, double fold, bool curve)
+    {
+        // every reading is a weighted sum of solved states: the chord's two, or the up to six the two slopes are taken from
+        var w = new SortedDictionary<int, double>();
+        void Add(int i, double x) { w.TryGetValue(i, out double old); w[i] = old + x; }
+        double h = States[k + 1].Fold - States[k].Fold, u2 = u * u, u3 = u2 * u;
+        if (curve)
+        {
+            Add(k, 2 * u3 - 3 * u2 + 1); Add(k + 1, 3 * u2 - 2 * u3);
+            foreach (var (i, x) in SlopeWeights(k, k)) Add(i, (u3 - 2 * u2 + u) * h * x);
+            foreach (var (i, x) in SlopeWeights(k + 1, k)) Add(i, (u3 - u2) * h * x);
+        }
+        else { Add(k, 1 - u); Add(k + 1, u); }
+        int n = Net.Nodes.Length;
+        var nodes = new Vec3d[n]; var normals = new Vec3d[n];
+        foreach (var e in w)
+        {
+            var s = States[e.Key]; double x = e.Value;
+            for (int v = 0; v < n; v++) { nodes[v] += x * s.Nodes[v]; normals[v] += x * s.Normals[v]; }
+        }
+        for (int v = 0; v < n; v++) normals[v] = normals[v].Normalized();
+        return new ScissorNet.State { Fold = fold, Nodes = nodes, Normals = normals };
+    }
+
+    private const int SlopeStates = 5;
+
+    /// <summary>
+    /// The derivative at state <paramref name="k"/> of the polynomial through the nearest <see cref="SlopeStates"/>
+    /// states at different folds, of the stage the step from state <paramref name="step"/> to the next lies in, as
+    /// weights of those states (Lagrange's basis differentiated; folds need not be evenly spaced).
+    /// </summary>
+    private List<(int state, double weight)> SlopeWeights(int k, int step)
+    {
+        var stage = Stages.First(g => g.FirstState <= step && step + 1 <= g.LastState);
+        double eps = 1e-12 * Math.Max(1.0, LastFold - FirstFold);
+        var at = new List<int> { k };
+        int lo = k, hi = k;
+        int Next(int i, int dir)
+        {
+            int j = i + dir;
+            while (j >= stage.FirstState && j <= stage.LastState && Math.Abs(States[j].Fold - States[i].Fold) <= eps) j += dir;
+            return j >= stage.FirstState && j <= stage.LastState ? j : -1;
+        }
+        while (at.Count < SlopeStates)
+        {
+            // one on each side in turn; at an end of the stage all from the other side
+            int below = Next(lo, -1), above = Next(hi, 1);
+            if (below < 0 && above < 0) break;
+            if (below >= 0) at.Add(lo = below);
+            if (above >= 0 && at.Count < SlopeStates) at.Add(hi = above);
+        }
+        double X(int i) => States[i].Fold;
+        var w = new List<(int, double)>();
+        foreach (int j in at)
+        {
+            double x = j == k ? 0 : 1 / (X(j) - X(k));
+            foreach (int m in at)
+                if (j == k) { if (m != k) x += 1 / (X(k) - X(m)); }
+                else if (m != j && m != k) x *= (X(k) - X(m)) / (X(j) - X(m));
+            w.Add((j, x));
+        }
+        return w;
     }
 
     public ScissorNet.State At(double fold) => At(fold, out _, out _);

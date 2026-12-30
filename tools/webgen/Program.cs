@@ -1941,7 +1941,7 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
 // ---------- Kinetic State: one moment of a solved motion ----------
 {
     // the hyperboloid grid's exact motion β = 20° … 40° over Fold 0 … 1, solved at 5 and at 9 states;
-    // read at the solved states (exact) and halfway between (a chord: second order in the step)
+    // read at the solved states (exact) and halfway between (a cubic Hermite curve: fourth order in the step)
     const int ksN = 12, ksLv = 2; const double ksRho = 1.0;
     double KsBeta(double f) => (20 + 20 * f) * Math.PI / 180;
     Mite.Core.Kinetics.KineticMotion KsMotion(int count)
@@ -1950,6 +1950,17 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         var net0 = new Mite.Core.Kinetics.ScissorNet(n0, l0, ksN, q0);
         var sts = Enumerable.Range(0, count).Select(k => { double f = k / (double)(count - 1); var (p, _, q) = Mite.Core.Kinetics.ScissorNet.HyperboloidMechanism(ksN, ksLv, ksRho, KsBeta(f)); return new Mite.Core.Kinetics.ScissorNet.State { Fold = f, Nodes = p, Normals = q }; }).ToList();
         return new Mite.Core.Kinetics.KineticMotion(net0, sts, new Mite.Core.Kinetics.KineticStrain.Options { Profile = new LathProfile(0.05, 0.005, true) });
+    }
+    double KsChord(int count)
+    {
+        double e = 0;
+        for (int k = 0; k + 1 < count; k++)
+        {
+            Vec3d[] T(double at) => Mite.Core.Kinetics.ScissorNet.HyperboloidMechanism(ksN, ksLv, ksRho, KsBeta(at / (count - 1))).nodes;
+            var (a, b, c) = (T(k), T(k + 1), T(k + 0.5));
+            for (int v = 0; v < a.Length; v++) e = Math.Max(e, (0.5 * (a[v] + b[v]) - c[v]).Length);
+        }
+        return e;
     }
     (double err, double drift, double solvedErr) KsRead(int count)
     {
@@ -1972,7 +1983,20 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
     var solvedUtil = Mite.Core.Kinetics.KineticStrain.Analyze(mk.Net, mk.States[2], mk.Strain).MaxUtilization;
     var readUtil = Mite.Core.Kinetics.KineticStrain.Analyze(mk.Net, mk.At(0.5), mk.Strain).MaxUtilization;
     numbers["kinState"] = new { err5 = k5.err, err9 = k9.err, ratio = R3(k5.err / k9.err), drift5 = k5.drift, drift9 = k9.drift, driftRatio = R3(k5.drift / k9.drift),
-        solvedErr = Math.Max(k5.solvedErr, k9.solvedErr), utilSolved = solvedUtil, utilRead = readUtil };
+        chord5 = KsChord(5), chord9 = KsChord(9), solvedErr = Math.Max(k5.solvedErr, k9.solvedErr), utilSolved = solvedUtil, utilRead = readUtil };
+    // the drivers' force at a fold: a cable across the top ring, 17 states read between them against 161 states
+    {
+        var ksCable = new Mite.Core.Kinetics.ScissorNet.Options { Cables = new[] { (2 * ksLv, ksN / 2 * (2 * ksLv + 1) + 2 * ksLv) } };
+        Mite.Core.Kinetics.KineticMotion Driven(int count)
+        {
+            var x = KsMotion(count);
+            return x.WithDrives(Mite.Core.Kinetics.KineticDrive.Analyze(x.Net, x.States, x.States.Select(s => Mite.Core.Kinetics.KineticStrain.Analyze(x.Net, s, x.Strain!)).ToList(), ksCable));
+        }
+        var d17 = Driven(17); var d161 = Driven(161); double fe = 0, atState = 0;
+        for (double f = 0.1; f < 0.9; f += 0.013) fe = Math.Max(fe, Math.Abs(d17.ForceAt(f, out _) / d161.ForceAt(f, out _) - 1));
+        for (int k = 0; k < 17; k++) atState = Math.Max(atState, Math.Abs(d17.ForceAt(k / 16.0, out _) - d17.Drives[0]!.Force[k]));
+        numbers["kinStateForce"] = new { rel = fe, atState, mid = d161.ForceAt(0.5, out var fk), kind = fk.ToString(), undriven = double.IsNaN(KsMotion(5).ForceAt(0.5, out _)) };
+    }
     object KsScene(double fold)
     {
         var st = mk.At(fold); var (tr, _, _) = Mite.Core.Kinetics.ScissorNet.HyperboloidMechanism(ksN, ksLv, ksRho, KsBeta(fold));

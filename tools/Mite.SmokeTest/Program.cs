@@ -1303,8 +1303,12 @@ internal static class Tests
             state.CollectData(); state.ComputeData();
             var mid = Numbers(state, 4);
             bool between = mid.Count == 9 && mid.All(a => a > 59.5 && a < 90.5) && Numbers(state, 8)[0] < 0.05;
+            // straight rods opened in their plane store nothing: the drivers need no force (output 12, appended 2026-12-30)
+            var force = Numbers(state, 12);
+            bool idle = state.Params.Output[12].Name == "Force" && force.Count == 1 && System.Math.Abs(force[0]) < 1e-6;
             return Expect(atEnd, $"Fold 1 = Net Kinetics' last state: 9 joints within 1e-9 of it, 60°; got {js.Count} joints, Δ {same:E1}")
-                && Expect(between, $"Fold 0.5 between 90° and 60°, small drift; got {string.Join(", ", mid.Select(a => a.ToString("F1")))}, drift {Numbers(state, 8).FirstOrDefault():E1}");
+                && Expect(between, $"Fold 0.5 between 90° and 60°, small drift; got {string.Join(", ", mid.Select(a => a.ToString("F1")))}, drift {Numbers(state, 8).FirstOrDefault():E1}")
+                && Expect(idle, $"Force at Fold 0.5 is 0 on a flat lattice of straight rods; got {string.Join(", ", force)}");
         }
         catch (System.Exception ex) { return Expect(false, "threw " + ex.Message); }
     }
