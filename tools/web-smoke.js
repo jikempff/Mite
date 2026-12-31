@@ -28,6 +28,7 @@
 //  19. Drawing only when the picture changes, laths that ride along with a dragged shape, one trace on release, a web without diagonals.
 //  20. The motion played between its solved states, its player on the model, the view that takes it in, and rest on solved states.
 //  21. The key on the model (colours, counts, plain words, families switched there) and the help for this net; both fit on a phone.
+//  22. The result on the model solved again for a new net or size, the others waiting on their switch, slow ones only when asked.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -594,7 +595,8 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   check((await seen()).show === 'net', 'a setting of the net shows the net');
   await rs.check('#diagonals'); await idle();
   const r5 = await seen();
-  check(r5.switch === '' && (await rs.$eval('#frame-stats', (e) => e.textContent)) === '' && await rs.$eval('#kin-result', (e) => e.classList.contains('hidden')), `other laths, and the old results are gone (${tell(r5)})`);
+  const waits = await rs.evaluate(() => { const s = window.__mite; return !s.pieces && !s.frame && !s.kin && [...document.querySelectorAll('#shown button.old')].map((b) => b.dataset.show).join(); });
+  check(r5.show === 'net' && r5.layers === '' && waits === 'pieces,structure,motion' && (await rs.$eval('#frame-stats', (e) => e.textContent)) === '' && await rs.$eval('#kin-result', (e) => e.classList.contains('hidden')), `other laths, and the old results are gone, each marked on its switch (${tell(r5)})`);
   await rs.close();
   }
 
@@ -911,6 +913,63 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   });
   check(fit.apart && fit.inside && fit.fams === 3 && fit.tall >= 28 && fit.touch.includes('press and hold') && !fit.touch.includes('scroll'), `phone: key, help and view buttons fit side by side on the model (${JSON.stringify(fit)})`);
   await kp.close();
+  }
+
+  // 22. the result on the model follows the net: spacing, shape and undo keep the structure or the motion on screen, solved for the new laths; the others wait on their switch; a slow one waits to be asked
+  {
+  const fw = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  fw.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => fw.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  const set = async (id, v) => { await fw.$eval(id, (e, x) => { e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v); await idle(); };
+  const live = (ms) => fw.evaluate((x) => { window.__mite.liveMs = x; }, ms);
+  const read = () => fw.evaluate(() => {
+    const s = window.__mite, t = (id) => document.getElementById(id).textContent, sw = [...document.querySelectorAll('#shown button:not(.hidden)')];
+    const net = s.netData.countA + s.netData.countB, drawn = s.viewer.curveObjects.length;
+    return { show: s.show, net, drawn, util: s.frame?.maxUtilization, laths: s.frame?.lathUtilization.length, moving: s.kin?.states[0].a.length + s.kin?.states[0].b.length, fold: s.kin?.states[s.kinShown].fold, timer: !!s.kinTimer,
+      switch: document.getElementById('shown').classList.contains('hidden') ? '' : sw.map((b) => b.dataset.show + (b.classList.contains('old') ? '*' : '')).join(), legend: t('ulegend-title'), note: t('structure-old'), said: t('said'), frame: t('frame-stats') };
+  });
+  await fw.goto(`${base}/index.html?v=${Date.now()}#spacing=8&thick=40`); await idle(); await live(1e9);
+  await fw.click('#piecesrun'); await idle(); await fw.click('#frame'); await idle(); const a0 = await read();
+  await set('#spacing', 10); const a1 = await read();
+  check(a0.show === 'structure' && a1.show === 'structure' && a1.net < a0.net && a1.laths === a1.net && a1.drawn === a1.net && a1.util !== a0.util && a1.legend.includes(a1.util.toFixed(2)) && a1.switch === 'net,pieces*,structure', `another spacing, and the structure stays on the model, solved for the new laths (${a0.net} → ${a1.net} laths, utilization ${a0.util.toFixed(2)} → ${a1.util.toFixed(2)}; ${a1.switch})`);
+  await fw.click('#shown [data-show=pieces]'); await idle(); const a2 = await read();
+  check(a2.show === 'pieces' && a2.switch === 'net,pieces,structure' && (await fw.evaluate(() => window.__mite.pieces.laths)) === a2.net, 'a result that waits is solved when its switch is pressed');
+  await fw.click('#shown [data-show=structure]'); await fw.click('#undo'); await idle(); const a3 = await read();
+  check(a3.show === 'structure' && a3.net === a0.net && Math.abs(a3.util - a0.util) < 1e-6 * a0.util, `undo brings the net back with its structure (utilization ${a3.util.toFixed(2)})`);
+  // the shape itself, dragged: the laths ride along, then the structure of the new shape
+  await fw.$eval('#shape-params input', (e) => { for (const v of [2.2, 2.4]) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await fw.waitForFunction(() => { const s = window.__mite; return s.netData && !s.loading && s.busy <= 0 && s.show === 'structure'; }, null, { timeout: 120000 }).catch(() => {}); const a4 = await read();
+  check(a4.show === 'structure' && a4.util !== a3.util && a4.laths === a4.net, `another size of the shape keeps the structure too (${a4.util?.toFixed(2)})`);
+  // changes faster than the solves: the last net wins, with its own structure
+  await fw.evaluate(async () => {
+    const at = (q, v) => { const e = document.querySelector(q); e.value = v; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); };
+    for (let k = 0; k < 20; k++) { at(k % 2 ? '#spacing' : '#shape-params input', k % 2 ? 6 + ((5 * k) % 9) / 2 : 1.8 + (k % 7) / 10); await new Promise((r) => setTimeout(r, (74 * k) % 420)); }
+  });
+  await fw.waitForFunction(() => { const s = window.__mite; return s.netData && !s.loading && s.busy <= 0 && s.show === 'structure'; }, null, { timeout: 120000 }).catch(() => {}); const a7 = await read();
+  check(a7.show === 'structure' && a7.laths === a7.net && a7.drawn === a7.net, `twenty changes in a row end on the last net with its structure (${a7.laths} of ${a7.net} laths)`);
+  // looking at the net is a choice: nothing jumps in front of it
+  await fw.click('#shown [data-show=net]'); await set('#spacing', 9); const a5 = await read();
+  check(a5.show === 'net' && a5.switch === 'net,pieces*,structure*' && /net changed/.test(a5.note) && a5.frame === '', `with the net on the model the net stays, and the panel says what is out of date ("${a5.note}")`);
+  await fw.click('#shown [data-show=structure]'); await idle(); await fw.click('#crossings'); await set('#spacing', 8.5); const a6 = await read();
+  check(a6.show === 'net', 'a net setting that traces nothing leaves the net on the model for the next one');
+  // the motion keeps its fold and does not play again
+  await fw.click('#kinrun'); await idle(); await set('#kfold', 4); const m0 = await read(); await set('#spacing', 10); const m1 = await read();
+  check(m1.show === 'motion' && m1.moving === m1.net && m1.net !== m0.net && Math.abs(m1.fold - m0.fold) < 1e-9 && !m1.timer, `the motion follows at the fold it stood at (${m1.fold})`);
+  // slow: not by itself; finer nets count as slower than the last one
+  await fw.click('#frame'); await idle();
+  const quick = await fw.evaluate(() => { const s = window.__mite; s.liveMs = 2 * s.took.structure.ms; return s.took.structure.laths; });
+  await set('#spacing', 5); const s1 = await read();
+  check(s1.net > 1.5 * quick && s1.show === 'net' && s1.switch.includes('structure*'), `a much finer net is not solved by itself on a slow machine (${quick} → ${s1.net} laths; ${s1.switch})`);
+  await live(1e9); await set('#spacing', 10); const s2 = await read();
+  check(s2.show === 'structure' && s2.laths === s2.net, 'and is again once it is quick');
+  // a net that cannot carry the result says so; another shape or an example starts afresh
+  await fw.click('#shown [data-show=motion]'); await idle(); await fw.click('#nets [data-net=conjugate]'); await idle(); const n1 = await read();
+  check(n1.show === 'net' && !n1.switch.includes('motion') && n1.switch.includes('structure*'), `curvature lines do not move: the motion leaves the switch (${n1.switch})`);
+  await fw.click('#examples button:nth-child(2)'); await idle(); const n2 = await read();
+  check(n2.show === 'net' && n2.switch === '' && n2.note === '', 'an example starts from its net');
+  await fw.click('#frame'); await idle(); await fw.evaluate(() => window.__miteSelectShape('enneper3')); await idle(); const n3 = await read();
+  check(n3.show === 'net' && n3.switch === '', 'so does another shape');
+  await fw.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));

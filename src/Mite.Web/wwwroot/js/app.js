@@ -74,6 +74,7 @@ const S = {
   surface: null, // what S.vertices is a mesh of: a shape's name or the visitor's file
   show: 'net', // what the model shows: the net or one of the results (showResult)
   kinShown: 0, kinAt: 0, // the state of the motion whose figures are shown, and where between the states the model is
+  want: null, left: null, // results the last net had, to be solved again on the new one, and the one a net setting is about to replace (follow)
   era: 0, solved: {}, took: {}, liveMs: 1500, // the settings each result was solved with, how long that took, and what still counts as immediate (refresh)
 };
 
@@ -398,13 +399,13 @@ async function traceNet() {
     await updateSeedHandle(); updateRecipe(); return;
   }
   if (!S.stats || S.loading) return; // the pending shape load traces the net itself
-  const gen = S.gen;
+  const gen = S.gen, era = S.era; // a later trace of the same surface makes this one void too
   if (!v.carried) v.ghostCurves(true);
   await withBusy('tracing…', async () => {
     let d;
     try { d = await K('net', S.net, netOptions()); }
-    catch (e) { if (gen !== S.gen) return; $('net-warn').textContent = String(e.message || e); $('net-warn').classList.remove('hidden'); v.clearCurves(); return; }
-    if (gen !== S.gen) return;
+    catch (e) { if (gen !== S.gen || era !== S.era) return; $('net-warn').textContent = String(e.message || e); $('net-warn').classList.remove('hidden'); v.clearCurves(); return; }
+    if (gen !== S.gen || era !== S.era) return;
     S.netData = d;
     const showG = !!d.web && $('diagonals').checked && d.g?.length > 0;
     await K('useDiagonals', showG);
@@ -426,6 +427,7 @@ async function traceNet() {
     if ($('colorutil').checked || $('solid').checked) await runLathAll();
     if ($('panels').checked && !$('panels-row').classList.contains('hidden')) await runPanels(false);
     updateRecipe();
+    if (gen === S.gen && era === S.era) await follow();
   });
 }
 
@@ -599,7 +601,7 @@ function showHelp(on) {
 
 /** The switch over the model: there once a result is, with the ones that are computed. */
 function showSwitch() {
-  const kinds = Object.keys(RESULTS).filter(hasResult);
+  const kinds = Object.keys(RESULTS).filter((k) => hasResult(k) || (k !== 'net' && isPending(k)));
   $('shown').classList.toggle('hidden', kinds.length < 2);
   $('player').classList.toggle('hidden', S.show !== 'motion'); $('stage').classList.toggle('moving', S.show === 'motion');
   $('shown').querySelectorAll('button').forEach((b) => {
@@ -608,11 +610,21 @@ function showSwitch() {
   });
 }
 
-/** Results belong to the laths they were computed on: when those change they go, from the panel and from the model. */
+/**
+ * Results belong to the laths they were computed on: when those change they go, from the panel and from the model.
+ * What there was is remembered while the shape stays the same, so that the new laths can have it too (follow).
+ */
 function dropResults() {
   stopKinetics();
   S.era++; // a solve still under way on the old laths is discarded when it lands
-  S.pieces = null; S.frame = null; S.kin = null; S.kit = null; S.show = 'net'; S.took = {};
+  const same = S.solvedOn === S.shape, had = Object.keys(SOLVES).filter((k) => SOLVES[k].result()), was = same ? S.want : null;
+  if (!same) S.took = {};
+  if (same && (had.length || was)) {
+    const show = S.show !== 'net' ? S.show : S.left || was?.show || null;
+    S.want = { kinds: new Set([...had, ...(was?.kinds || [])]), show, fold: S.kin ? S.kinShown / Math.max(1, S.kin.states.length - 1) : was?.fold ?? 1 };
+  } else S.want = null;
+  S.left = null;
+  S.pieces = null; S.frame = null; S.kin = null; S.kit = null; S.show = 'net';
   for (const id of ['pieces-result', 'kin-result', 'kit-result', 'kitzip']) $(id).classList.add('hidden');
   $('frame-stats').textContent = '';
   for (const t of RESULT_LAYERS) S.viewer.clearOverlay(t);
@@ -632,28 +644,52 @@ function applyOpacity() {
 // ---------------------------------------------------------------------------
 
 const SOLVES = {
-  pieces: { options: () => piecesOptions(), result: () => S.pieces, run: () => runPieces(true), button: 'piecesrun', figures: ['pieces-result'] },
-  structure: { options: () => frameOptions(), result: () => S.frame, run: () => runFrame(true), button: 'frame', figures: ['frame-stats'] },
-  motion: { options: () => kinOptions(), result: () => S.kin, run: () => runKinetics(true), button: 'kinrun', figures: ['kin-stats', 'kin-plot'] },
+  pieces: { options: () => piecesOptions(), result: () => S.pieces, run: (live = true) => runPieces(live), button: 'piecesrun', figures: ['pieces-result'] },
+  structure: { options: () => frameOptions(), result: () => S.frame, run: (live = true) => runFrame(live), button: 'frame', figures: ['frame-stats'] },
+  motion: { options: () => kinOptions(), result: () => S.kin, run: (live = true) => runKinetics(live), button: 'kinrun', figures: ['kin-stats', 'kin-plot'] },
   kit: { options: () => kitOptions(), result: () => S.kit, run: () => runKit(), button: 'kitrun', figures: ['kit-result'] },
 };
 const costOf = (kind) => kind === 'motion' ? `motion ${S.drive}` : kind; // a deployment takes far longer than a press
 const isOld = (kind) => { const w = SOLVES[kind]; return !!w?.result() && JSON.stringify(w.options()) !== S.solved[kind]; };
-const isQuick = (kind) => S.took[costOf(kind)] <= S.liveMs;
+const lathCount = () => { const f = currentFamilies(); return f.a.length + f.b.length + f.g.length; };
+/** Whether solving again counts as immediate: the last time, scaled up for a net with more laths (its joints grow with the square, a solve faster still). */
+const isQuick = (kind) => { const t = S.took[costOf(kind)]; return !!t && t.ms * Math.max(1, lathCount() / t.laths) ** 3 <= S.liveMs; };
+/** A result the last net had and this one does not have yet. */
+const isPending = (kind) => !!S.netData && !!S.want?.kinds.has(kind) && !SOLVES[kind].result() && (kind !== 'motion' || S.net === 'asymptotic');
+
+/** After a new net: the result that was on the model is solved for it and shown again, if that is quick; the others wait on their switch. */
+async function follow() {
+  const w = S.want, kind = w?.show;
+  if (!kind || !isPending(kind) || !isQuick(kind) || (S.recording && !S.recording.done)) return;
+  if (kind === 'structure' && $('supports').value === 'picked' && !S.picked.length) return; // the picked supports went with the old mesh
+  try { await bring(kind); } catch (e) { if (e.message !== 'cancelled') throw e; }
+}
+
+/** Solves a pending result and puts it on the model, a motion at the fold it stood at. */
+async function bring(kind) {
+  if (S.loading) return; // the kernel already holds the next shape: its own net comes
+  const w = S.want, era = S.era, gen = S.gen;
+  try { await SOLVES[kind].run('show'); }
+  catch (e) { w.show = null; throw e; } // stopped by the visitor: not again by itself
+  if (era !== S.era || gen !== S.gen) return; // yet another net or shape: its own turn
+  w.show = null;
+  if (!SOLVES[kind].result()) { w.kinds.delete(kind); markOld(); showSwitch(); say(`No ${kind} for this net: the panel says why`); }
+}
 
 /** Calls the kernel for a result and notes the settings and the time; null when the laths changed meanwhile. */
 async function solve(kind, opts) {
   const gen = S.gen, era = S.era, cost = costOf(kind), t = performance.now();
   const r = await K(kind === 'structure' ? 'frame' : kind === 'motion' ? 'kinetics' : kind, opts);
   if (gen !== S.gen || era !== S.era) return null;
-  S.solved[kind] = JSON.stringify(opts); S.took[cost] = performance.now() - t;
+  S.solved[kind] = JSON.stringify(opts); S.took[cost] = { ms: performance.now() - t, laths: lathCount() }; S.solvedOn = S.shape;
   return r;
 }
 
 /** Says beside every old result, on its switch and in the legend that its settings have changed. */
 function markOld() {
   for (const [kind, w] of Object.entries(SOLVES)) {
-    const old = isOld(kind), note = $(`${kind}-old`), text = old ? `Out of date: the settings changed since this was computed. Press “${$(w.button).textContent}” to update it.` : '';
+    const gone = isPending(kind), old = gone || isOld(kind), note = $(`${kind}-old`), press = `Press “${$(w.button).textContent}” to update it.`;
+    const text = gone ? `Out of date: the net changed since this was computed. ${press}` : old ? `Out of date: the settings changed since this was computed. ${press}` : '';
     if (note.textContent !== text) note.textContent = text;
     for (const id of w.figures) $(id).classList.toggle('old', old);
     const b = $('shown').querySelector(`[data-show=${kind}]`);
@@ -712,6 +748,7 @@ async function runAag() {
     el.innerHTML = aagStats(r);
     if ($('colorutil').checked || $('solid').checked) await runLathAll();
     updateRecipe();
+    await follow();
   });
 }
 
@@ -956,7 +993,7 @@ async function runFrame(live) {
       (r.floatingLaths ? `\n<span class="bad">${r.floatingLaths} lath${r.floatingLaths > 1 ? 's' : ''} reach no support through the net and were left out</span>` : '');
     // deformed at a readable scale: largest displacement drawn as 5 % of the size
     if (r.maxDisplacement > 0) { const k = 0.05 * S.size / (r.maxDisplacement / toMetres()); $('defscale').value = k >= 10 ? Math.round(k) : +k.toPrecision(2); }
-    showResult(live ? S.show : 'structure');
+    showResult(live === true ? S.show : 'structure');
     updateRecipe();
   });
 }
@@ -1079,14 +1116,14 @@ async function runKinetics(live) {
   await withBusy(S.drive === 'deploy' ? 'pressing the kit flat and deploying it…' : 'moving the mechanism…', async () => {
     const opts = kinOptions(), r = await solve('motion', opts);
     if (!r) return;
-    const last = (r.states?.length || 1) - 1, at = live && S.kin ? S.kinShown / Math.max(1, S.kin.states.length - 1) : 1; // solved again: the fold stays
+    const last = (r.states?.length || 1) - 1, at = live && S.kin ? S.kinShown / Math.max(1, S.kin.states.length - 1) : live ? S.want?.fold ?? 1 : 1; // solved again: the fold stays
     S.kin = r.error ? null : r;
     $('kin-result').classList.toggle('hidden', !S.kin);
     if (r.error) { $('kin-note').innerHTML = `<span class="bad">${r.error}</span>`; showResult(S.show); return; }
     r.metres = opts.toMetres;
     const play = !live && !calm(); // a motion just asked for is watched from its start, unless the visitor's system asks for less movement
     $('kfold').max = $('pfold').max = last; S.kinShown = play ? 0 : Math.round(at * last); $('kfold').value = S.kinShown;
-    showResult(live ? S.show : 'motion');
+    showResult(live === true ? S.show : 'motion');
     if (!live && !viewMoved()) { S.viewer.stepBack(r.states.flatMap((s) => [...s.a, ...s.b])); S.cameraHome = S.viewer.getCamera(); } // the whole motion in the picture
     if (play) playMotion(true);
     if (S.show !== 'motion') { showKinText(S.kinShown); drawKinPlot(); }
@@ -1229,7 +1266,7 @@ async function runPieces(live) {
     $('pieces-result').classList.remove('hidden');
     S.pieces = r.error ? null : r;
     if (r.error) { $('pieces-stats').innerHTML = `<span class="bad">${r.error}</span>`; showResult(S.show); return; }
-    showResult(live ? S.show : 'pieces');
+    showResult(live === true ? S.show : 'pieces');
     const m = toMetres(), mm = (x) => fmt(x * m * 1000, 0);
     const stockM = +$('pstock').value;
     const bound = r.boards > r.lowerBound ? `at least <b>${r.lowerBound}</b> needed — first-fit decreasing is within 11/9 of the optimum` : 'the lower bound: no packing does better';
@@ -1734,7 +1771,12 @@ async function main() {
   S.viewer.onDirectionDrag = (d) => { S.dir = d; };
   S.viewer.onDirectionDragEnd = () => { if (S.net !== 'none') traceNet(); };
   $('shown').innerHTML = Object.entries(RESULTS).map(([k, what]) => `<button data-show="${k}" title="Show ${what}">${k}</button>`).join('');
-  $('shown').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { showResult(b.dataset.show); refresh(); } });
+  $('shown').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'), kind = b?.dataset.show; if (!b) return;
+    if (S.want) S.want.show = null; // what is on the model is chosen now
+    if (kind !== 'net' && isPending(kind)) { try { await bring(kind); } catch (x) { if (x.message !== 'cancelled') throw x; } } else showResult(kind);
+    refresh();
+  });
   document.querySelectorAll('.cam [data-view]').forEach((b) => b.addEventListener('click', () => S.viewer.view(b.dataset.view)));
 
   // analysis
@@ -1749,7 +1791,8 @@ async function main() {
   $('opacity').addEventListener('input', (e) => { e.target.nextElementSibling.value = e.target.value; applyOpacity(); });
 
   // a setting of the net shows on the net: leave a result first (the family switches act on all of them)
-  for (const ev of ['input', 'change']) $('net-block').addEventListener(ev, (e) => { if (S.show !== 'net' && !/^fam[ABG]$/.test(e.target.id)) showResult('net'); }, true);
+  for (const ev of ['input', 'change']) $('net-block').addEventListener(ev, (e) => { if (S.show !== 'net' && !/^fam[ABG]$/.test(e.target.id)) { S.left = S.show; showResult('net'); } }, true);
+  $('net-block').addEventListener('change', () => { S.left = null; }); // a setting that traced no net leaves the net on the model
 
   // nets
   $('nets').addEventListener('click', (e) => {
@@ -1810,6 +1853,7 @@ async function main() {
       await K('useDiagonals', $('diagonals').checked && !S.aag);
       S.lathUtil = null; dropResults(); showResult('net');
       if ($('colorutil').checked || $('solid').checked) await runLathAll();
+      await follow();
     });
   });
   $('aag').addEventListener('click', runAag);
@@ -1920,7 +1964,7 @@ async function main() {
   $('gl').addEventListener('pointerup', () => { record(); remember(); $('stage').classList.add('used'); });
   $('examples').addEventListener('click', (e) => {
     const i = [...$('examples').children].indexOf(e.target.closest('button'));
-    if (i >= 0) openDesign(EXAMPLES[i].hash);
+    if (i >= 0) { S.solvedOn = null; openDesign(EXAMPLES[i].hash); } // an example starts from its net
   });
   $('share').addEventListener('click', copyLink);
   $('undo').addEventListener('click', () => step(-1));
@@ -1931,7 +1975,7 @@ async function main() {
     if (!by) return;
     e.preventDefault(); step(by);
   });
-  window.addEventListener('hashchange', () => openDesign(location.hash));
+  window.addEventListener('hashchange', () => { S.solvedOn = null; openDesign(location.hash); });
 
   // The design (the address, or the default: a saddle with its asymptotic web) is set
   // before the first shape loads, so the load itself traces the net with the loaded

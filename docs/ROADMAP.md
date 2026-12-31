@@ -899,6 +899,13 @@ remains the self-test review page.
       results (structure, kinetics, kit) are not in the link, only their
       settings, so they are run again; picked supports are not in it either;
       a list of saved designs.
+- [x] App: the result on the model follows the net — 2026-12-31. `dropResults`
+      remembers what the last net had (`S.want`), `follow` solves the shown one
+      again after the trace if `isQuick` (last time x (laths ratio)^3 within
+      `S.liveMs`), `bring` does the same for a press on the switch. A trace
+      that a later one overtook no longer lands. Open: during the drag of a
+      slider the net is shown, not the result; supports picked by hand are lost
+      with a new mesh, and the structure then waits.
 - [x] App: the model says what it shows — 2026-12-30. `js/key.js` holds a
       sentence per net and draws the family buttons, `showKey` (called from
       `showResult`) hides them while strain or stress colours the laths; `?`
