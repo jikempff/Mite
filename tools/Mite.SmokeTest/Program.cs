@@ -565,6 +565,16 @@ internal static class Tests
                 return Expect(ok, $"{m.Vertices.Count} vertices, {m.Faces.Count} faces, {H.Count} H values, {K.Count} K values");
             });
 
+        TestComponent("Test Shape (Schwarz P node: exact values, 8 flat points, six openings on the cube)",
+            new Mite.Grasshopper.Components.TestShapeComponent(),
+            c => SetInputs(c, (0, "schwarz"), (2, 4.0), (3, 90.0), (4, 16)),
+            c =>
+            {
+                var m = MeshOut(c, 0)!; var K = Numbers(c, 1); var A1 = Vectors(c, 7);
+                bool ok = m.Faces.Count == 1536 && K.Count == m.Vertices.Count && K.Count(k => k == 0) == 8 && K.All(k => k <= 0) && A1.Count(a => a.Length < 0.5) == 8;
+                return Expect(ok, $"{m.Vertices.Count} vertices, {m.Faces.Count} faces, {K.Count(k => k == 0)} flat points");
+            });
+
         TestComponent("Gridshell Analysis",
             new Mite.Grasshopper.Components.GridshellAnalysisComponent(),
             c =>

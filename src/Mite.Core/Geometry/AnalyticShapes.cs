@@ -18,8 +18,9 @@ namespace Mite.Core.Geometry;
 /// the Schwarz D and gyroid triply periodic minimal surfaces, cut from their
 /// nodal approximations by marching tetrahedra and relaxed with Minimal
 /// Surface so H ≈ 0 (Schling's asymptotic pavilion sits on a Schwarz D), and
-/// Schoen's Batwing, solved through its adjoint (<see cref="BatwingSurface"/>;
-/// the one shape without an <see cref="AnalyticSurface"/>).
+/// Schoen's Batwing, solved through its adjoint (<see cref="BatwingSurface"/>),
+/// and Schwarz D, gyroid and Schwarz P exactly, as one bending family
+/// (<see cref="SchwarzFamily"/>); these two have no <see cref="AnalyticSurface"/>.
 ///
 /// Every shape is also available as an <see cref="AnalyticSurface"/> through
 /// <see cref="Surface"/>: the same parametrisation with its closed-form first
@@ -47,7 +48,7 @@ public static class AnalyticShapes
     {
         "saddle", "sphere", "torus", "hyperboloid", "monkey", "ellipsoid", "catenoid",
         "enneper", "vault", "cone", "dome", "annulus", "wave",
-        "enneper3", "ruled", "schwarzd", "gyroid", "crpc", "batwing"
+        "enneper3", "ruled", "schwarzd", "gyroid", "crpc", "batwing", "schwarz"
     };
 
     /// <summary>
@@ -79,9 +80,22 @@ public static class AnalyticShapes
                 var piece = (BatwingSurface.Piece)(int)Math.Round(P(p2, 1));
                 return BatwingSurface.Build(piece, P(p1, 2.0), Math.Max(2, (int)Math.Round(n / 4.0)));
             }
+            case "schwarz":
+                return Schwarz(p1, p2, p3, n).Mesh;
             default:
                 return Surface(name, p1, p2, p3).Mesh(n);
         }
+    }
+
+    /// <summary>
+    /// "schwarz" with its exact curvature per vertex: p1 = cube edge of a module (default 2),
+    /// p2 = piece (default 1), p3 = Bonnet angle in degrees (0 Schwarz D, 38.01 gyroid, 90
+    /// Schwarz P). An angle typed to within 0.02° of the gyroid's is taken as the gyroid's.
+    /// </summary>
+    public static SchwarzFamily.Result Schwarz(double p1 = 0, double p2 = 0, double p3 = 0, int resolution = 40)
+    {
+        double angle = Math.Abs(Math.Abs(p3) - SchwarzFamily.GyroidAngle) < 0.02 ? Math.Sign(p3) * SchwarzFamily.GyroidAngle : p3;
+        return SchwarzFamily.Build((SchwarzFamily.Piece)(int)Math.Round(P(p2, 1)), angle, P(p1, 2.0), Math.Max(1, (int)Math.Round(resolution / 4.0)));
     }
 
     /// <summary>
@@ -278,6 +292,8 @@ public static class AnalyticShapes
                 return new AnalyticSurface("gyroid", ImplicitSurface.Gyroid, GyroidGradient, GyroidHessian);
             case "batwing":
                 throw new NotSupportedException("The Batwing has no closed form: AnalyticShapes.Build solves its mesh (BatwingSurface), H = 0 is its only exact curvature value.");
+            case "schwarz":
+                throw new NotSupportedException("The Schwarz family has no closed-form chart here: AnalyticShapes.Schwarz gives its mesh with the exact curvature at every vertex.");
             default:
                 throw new ArgumentException($"Unknown shape '{name}'. Known: {string.Join(", ", Names)}", nameof(name));
         }

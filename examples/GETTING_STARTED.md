@@ -57,6 +57,11 @@ Type `batwing` for Schoen's Batwing, a minimal surface to try asymptotic nets
 on: `P2` = 2 gives a star with a four-fold axis that stands like a canopy,
 1 an eighth of the cubic cell, 3 a single wing, 4 the whole node. Wire `M` into
 **Asymptotic Net** with `Spacing` a tenth of `P1`.
+Type `schwarz` for Schwarz D, the gyroid and Schwarz P with exact curvature.
+Put a slider from 0 to 90 on `P3`: 0 is Schwarz D, 38.01 the gyroid, 90
+Schwarz P, and in between one bends into the next without stretching. `P2` = 1
+is a module (on D the surface held by six edges of a cube), 2 a square patch,
+3 a rosette of seven modules, 4 the node with six openings (only with `P3` = 90).
 
 For dirty meshes (booleans, imports, joined pieces) put **Mesh Cleanup**
 (Mite > Util) first: it welds, drops degenerate, duplicate and isolated

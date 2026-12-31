@@ -1038,11 +1038,25 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         ("schwarzD", "Schwarz D patch (relaxed)", TestMeshes.CreateSchwarzD(0, Math.PI, 24), 0.25, 9),
         ("batwing", "Schoen's Batwing, 1/8 of the cell", AnalyticShapes.Build("batwing", 2, 1, 0, 64), 0.2, 6),
         ("batwingStar", "Schoen's Batwing, four-fold star", AnalyticShapes.Build("batwing", 2, 2, 0, 64), 0.2, 4),
+        ("bonnetD", "Schwarz D, exact module", AnalyticShapes.Build("schwarz", 2, 1, 0, 48), 0.2, 3),
+        ("bonnetG", "gyroid, exact module", AnalyticShapes.Build("schwarz", 2, 1, SchwarzFamily.GyroidAngle, 48), 0.2, 3),
+        ("bonnetP", "Schwarz P, exact module", AnalyticShapes.Build("schwarz", 2, 1, 90, 48), 0.2, 3),
     };
     {
         // What is published or exact about the Batwing, measured on two grids
         var p16 = BatwingSurface.Solve(16); var p32 = BatwingSurface.Solve(32);
         numbers["batwing"] = new { area = Math.Round(6 * (p32.Area + (p32.Area - p16.Area) / 3), 4), descending = p32.DescendingDirections, residual = p32.Residual, a = BatwingSurface.AdjointParameter, e = R3(p32.E.X / 4), f = R3(p32.F.X / 4) };
+    }
+    {
+        // The Schwarz family from its Weierstrass data against published areas, and the bending that keeps every edge
+        double AreaOf(SchwarzFamily.Piece p, double angle, int side) => MeshArea(SchwarzFamily.Build(p, angle, 2, side).Mesh);
+        double Limit(SchwarzFamily.Piece p, double angle) { double c = AreaOf(p, angle, 12), f = AreaOf(p, angle, 24); return f + (f - c) / 3; }
+        double MeshArea(MeshData m) => m.Faces.Sum(t => Vec3d.Cross(m.Vertices[t[1]] - m.Vertices[t[0]], m.Vertices[t[2]] - m.Vertices[t[0]]).Length) / 2;
+        var node = SchwarzFamily.Build(SchwarzFamily.Piece.Node, 90, 2, 4).Mesh; double cell = node.BoundingBox().Max.X - node.BoundingBox().Min.X;
+        double gCell = Math.Sqrt(16 * Limit(SchwarzFamily.Piece.Module, SchwarzFamily.GyroidAngle) / 3.091444);
+        var g = SchwarzFamily.Build(SchwarzFamily.Piece.Rosette, SchwarzFamily.GyroidAngle, 2, 1);
+        double off = g.FlatPoints.Select(i => 4 / gCell * g.Mesh.Vertices[i]).Max(v => new[] { v.X, v.Y, v.Z }.Max(c => Math.Abs(c - Math.Round(c))));
+        numbers["schwarzFamily"] = new { d = Math.Round(Limit(SchwarzFamily.Piece.Module, 0) / 4, 5), p = Math.Round(Limit(SchwarzFamily.Piece.Node, 90) / (cell * cell), 5), gyroidOffLattice = off, angle = SchwarzFamily.GyroidAngle };
     }
     var rows = new List<object>();
     foreach (var (key, label, mesh, spacing, wireEvery) in catalogue)
@@ -1061,6 +1075,13 @@ static (int ends, int boundary, int onCurve, int floating, double endTurn, doubl
         double orth = 0; int cnt = 0;
         foreach (int v in interior) if (field.Exists[v]) { orth += Math.Abs(90 - AngleDeg(field.Family1[v], field.Family2[v])); cnt++; }
         scenes["asymCat_" + key] = new { label, wire = Edges(mesh, wireEvery), a = A.Select(l => Line(l, 3)).ToArray(), b = B.Select(l => Line(l, 3)).ToArray() };
+        if (key.StartsWith("bonnet"))
+        {
+            // ends away from the rim must lie on the flat point at the origin, where six laths meet
+            var rimV = Enumerable.Range(0, mesh.VertexCount).Where(v => bnd[v]).Select(v => mesh.Vertices[v]).ToArray();
+            var inner = A.Concat(B).SelectMany(c => new[] { c[0], c[c.Length - 1] }).Where(p => rimV.Min(q => (q - p).Length) > 0.1).ToArray();
+            numbers["flatEnds_" + key] = new { count = inner.Length, farthest = R3(inner.Select(p => p.Length).DefaultIfEmpty(0).Max()) };
+        }
         rows.Add(new { key, label, a = A.Count, b = B.Count, ends = e.ends, boundaryEnds = e.boundary, tEnds = e.onCurve, floatingEnds = e.floating, maxTurn = R3(e.turn), meanAbsH = R3(interior.Average(v => Math.Abs(H[v]))), meanK1 = R3(interior.Average(v => Math.Abs(pc.K1[v]))), positiveK = interior.Count(v => K[v] > 1e-6), meanOrthDev = R3(cnt > 0 ? orth / cnt : 0), ms = tt.ElapsedMilliseconds, vertices = mesh.VertexCount, spacing });
     }
     numbers["asymCatalogue"] = rows;

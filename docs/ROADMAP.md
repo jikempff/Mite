@@ -164,10 +164,31 @@ truth is exact. Add each to `tests/Mite.Tests/TestMeshes.cs` and to the bench.
       the flat points F (none on the star); exact K from Weierstrass data (the Gauss image has all its
       sides on the octahedral mirrors, so an octahedral invariant of the
       Gauss map is a rational function of degree 12); the web app's list.
-- [ ] Gyroid and Schwarz P patches by the same marching-tetrahedra route
-      (nodal forms sin x cos y + sin y cos z + sin z cos x = 0 and
-      cos x + cos y + cos z = 0), for the kinetic Schwarz D prototype of
-      Wan, Crolla & Schling 2025.
+- [x] Gyroid and Schwarz P patches — 2026-12-31, `Geometry/SchwarzFamily`,
+      `AnalyticShapes.Schwarz(cube, piece, angle)`, Test Shape `schwarz`, two
+      bench nets, `SchwarzFamilyTests` (21). Exact, from the Weierstrass data,
+      instead of the marching-tetrahedra route planned here (the nodal
+      `schwarzd` and `gyroid` stay for saved definitions). Read: Schwarz &
+      Gompper 2002 (arXiv cond-mat/0301325: eq. 10, R = (w⁸ − 14w⁴ + 1)^(−½),
+      D → P by 90° and D → gyroid by 38.015°, Table 1 areas, flat points at
+      the poles of R). Method (Mite's own): in ζ = ∫√R dw asymptotic curves
+      and curvature lines are straight, and a cube face of the Gauss sphere is
+      a square; twelve such patches make the genus-3 unit; half turns about
+      the normals at the side middles give the neighbours for every angle.
+      Measured: scaled areas D 1.918892, P 2.345103 (published 1.918893,
+      2.345103); the gyroid's flat points on its published cell to 3e-8, 0.022
+      half cells off one degree beside it; module rim on six cube edges to
+      2e-11; ∫K = −π per module to 6e-4; edge chains change by 6e-6 along the
+      Bonnet bending; normal curvature of the grid lines 9e-5 of k1.
+      Findings: Principal Curvature is up to 7 % off in k and 0.75° in
+      direction on these meshes (24 segments a quarter), the facet bias seen
+      on the hyperboloid; Asymptotic Net ends 2–6 laths of a module within one
+      mesh edge of the flat point, which is where six laths meet.
+      Open: a net or web taken straight from the ζ grid (on D the grid lines
+      are the exact laths); larger pieces of D and the gyroid (the rosette is
+      the largest); the pieces in the web app; the kinetic Schwarz D prototype
+      of Wan, Crolla & Schling 2025 as a Net Kinetics example — its paper is
+      behind a paywall and the abstracts name neither the piece nor its rim.
 - [x] Global family assignment for surfaces with flat points (3-fold
       Enneper, monkey saddle z = x³ − 3xy²) — 2026-10-06. No continuation
       or seam is needed: the two asymptotic directions through a point have
