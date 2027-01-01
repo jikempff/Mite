@@ -1064,16 +1064,27 @@ public static partial class MiteApi
         return all;
     }
 
+    /// <summary>Direction of a lath at a point of it: its segment's, and at a station, where it turns, the mean of the two segments'.</summary>
+    private static Vec3d Heading(Vec3d[] line, int segment, double param)
+    {
+        Vec3d Dir(int s) => (line[s + 1] - line[s]).Normalized();
+        var d = Dir(segment);
+        int other = param < 1e-3 ? segment - 1 : param > 1 - 1e-3 ? segment + 1 : -1;
+        if (other < 0 || other + 1 >= line.Length || (line[other + 1] - line[other]).Length < 1e-12) return d;
+        return (d + Dir(other)).Normalized();
+    }
+
     /// <summary>Where the laths cross, for the marks on their cutting patterns.</summary>
     [JSExport]
     public static string Joints()
     {
         if (_proj == null) throw new InvalidOperationException("No mesh loaded.");
-        var js = JointCrossings();
+        var js = JointCrossings(); var fams = new[] { _famA, _famB, _famG };
         var along = new double[js.Count]; var acrossA = new double[js.Count]; var acrossB = new double[js.Count];
         for (int i = 0; i < js.Count; i++)
         {
-            var (_, _, x, ta, tb) = js[i];
+            var (fa, fb, x, _, _) = js[i];
+            var ta = Heading(fams[fa][x.CurveA], x.SegmentA, x.ParamA); var tb = Heading(fams[fb][x.CurveB], x.SegmentB, x.ParamB);
             var n = _proj.ClosestPoint(x.Point, _proj.NearestVertexGlobal(x.Point)).SmoothNormal;
             along[i] = Vec3d.Dot(ta, tb);
             acrossA[i] = Vec3d.Dot(tb, Vec3d.Cross(n, ta).Normalized()); // the side Strip Unroll calls B

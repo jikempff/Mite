@@ -984,19 +984,22 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
     const S = window.__mite, doc = new DOMParser().parseFromString(text, 'image/svg+xml'), mm = 1000 * +document.getElementById('span').value / Math.max(...[0, 1, 2].map((k) => S.stats.max[k] - S.stats.min[k]));
     const g = document.getElementById('diagonals').checked ? S.netData.g : [], fam = { A: S.netData.a, B: S.netData.b, G: g }, V = S.vertices, N = S.curv.normals;
     const sub = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a.reduce((t, x, i) => t + x * b[i], 0), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => a.map((x) => x / Math.hypot(...a));
-    const along = (line, p) => { let best = { d: Infinity }, s = 0; for (let i = 0; i + 1 < line.length; i++) { const u = sub(line[i + 1], line[i]), L = Math.hypot(...u), t = Math.min(1, Math.max(0, dot(sub(p, line[i]), u) / (L * L))), d = Math.hypot(...sub(p, line[i].map((x, k) => x + t * u[k]))); if (d < best.d) best = { d, s: s + t * L, dir: unit(u) }; s += L; } return best; };
-    const point = (line, s) => { for (let i = 0; i + 1 < line.length; i++) { const u = sub(line[i + 1], line[i]), L = Math.hypot(...u); if (s <= L || i + 2 === line.length) return { p: line[i].map((x, k) => x + s / L * u[k]), dir: unit(u) }; s -= L; } };
-    const out = { laths: 0, marks: 0, pairs: new Set(), off: 0, angle: 0, side: 0, outside: 0 };
+    const turned = (line, s, d) => { let at = 0; for (let i = 0; i + 2 < line.length; i++) { const u = sub(line[i + 1], line[i]), L = Math.hypot(...u); at += L; if (Math.abs(at - s) < 1e-3 * L) return unit(unit(u).map((x, k) => x + unit(sub(line[i + 2], line[i + 1]))[k])); } return d; }; // at a station, between its two segments
+    const along = (line, p) => { let best = { d: Infinity }, s = 0; for (let i = 0; i + 1 < line.length; i++) { const u = sub(line[i + 1], line[i]), L = Math.hypot(...u), t = Math.min(1, Math.max(0, dot(sub(p, line[i]), u) / (L * L))), d = Math.hypot(...sub(p, line[i].map((x, k) => x + t * u[k]))); if (d < best.d) best = { d, s: s + t * L, dir: unit(u) }; s += L; } return { ...best, dir: turned(line, best.s, best.dir) }; };
+    const point = (line, s, whole = s) => { for (let i = 0; i + 1 < line.length; i++) { const u = sub(line[i + 1], line[i]), L = Math.hypot(...u); if (s <= L || i + 2 === line.length) return { p: line[i].map((x, k) => x + s / L * u[k]), dir: turned(line, whole, unit(u)) }; s -= L; } };
+    const out = { laths: 0, marks: 0, pairs: new Set(), off: 0, angle: 0, side: 0, outside: 0, past: 0, over: 0 };
     for (const el of doc.querySelectorAll('g')) {
       out.laths++; const line = fam[el.id[0]][+el.id.slice(1)], pts = (e) => e.getAttribute('points').split(' ').map((q) => q.split(',').map(Number));
-      const axis = pts(el.querySelector('polyline:not(.joint)')), flat = el.querySelector('text').textContent.includes('outer face');
+      const axis = pts(el.querySelector('polyline:not(.joint)')), flat = el.querySelector('text').textContent.includes('outer face'), rows = {};
       for (const t of el.querySelectorAll('text.joint')) {
         const l = []; for (let e = t.previousElementSibling; e?.matches('polyline.joint'); e = e.previousElementSibling) l.unshift(pts(e)); // its lines stand just before the name
         const at = t.getAttribute('transform').match(/translate\(([-\d.]+) ([-\d.]+)\)/).slice(1).map(Number), here = along(axis, at);
-        if (here.d > 0.1 || !l.length || l.some((q) => q.some((e) => along(axis, e).d > 1.02 * +document.getElementById('width').value / 2 / (flat ? 0.15 : 1)))) out.outside++;
+        const size = +t.getAttribute('font-size'), row = +t.getAttribute('y') < 0 ? 'up' : 'down', from = here.s + +t.getAttribute('x'); if (from < (rows[row] ?? -1)) out.over++; rows[row] = from + 0.55 * size * t.textContent.length;
+        if (here.d > 0.1 || !l.length) out.outside++;
+        if (l.some((q) => q.some((e) => along(axis, e).d > 0.52 * +document.getElementById('width').value))) out.past++;
         t.textContent.split(' + ').forEach((name, i) => {
           out.marks++; const key = [el.id, name].sort().join(), other = fam[name[0]][+name.slice(1)]; if (out.pairs.has(key)) out.pairs.delete(key); else out.pairs.add(key);
-          const m = l[i] || l[0], x = point(line, along(axis, m[0].map((v, k) => (v + m[1][k]) / 2)).s / mm), y = along(other, x.p); out.off = Math.max(out.off, y.d * mm); // as far along the lath in 3D, the other one passes here
+          const m = l[i] || l[0], n = [-here.dir[1], here.dir[0]], r = dot(sub(at, m[0]), n) / dot(sub(m[1], m[0]), n), x = point(line, along(axis, m[0].map((v, k) => v + r * (m[1][k] - v))).s / mm), y = along(other, x.p); out.off = Math.max(out.off, y.d * mm); // as far along the lath in 3D, the other one passes here
           if (!flat) return; // below 9° between the laths the line is drawn at 9°
           const d = unit(sub(m[1], m[0])), c = Math.abs(dot(d, here.dir)), want = Math.abs(dot(x.dir, y.dir)); out.angle = Math.max(out.angle, Math.abs(Math.acos(Math.min(1, c)) - Math.max(Math.acos(Math.min(1, want)), Math.asin(0.15))) * 180 / Math.PI);
           let near = 0, far = Infinity; for (let v = 0; v < V.length; v += 3) { const q = (V[v] - x.p[0]) ** 2 + (V[v + 1] - x.p[1]) ** 2 + (V[v + 2] - x.p[2]) ** 2; if (q < far) { far = q; near = v; } }
@@ -1008,11 +1011,11 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
     return { ...out, pairs: out.pairs.size, want: S.netData.crossings.count };
   }, svg);
   await jp.goto(`${base}/index.html?v=${Date.now()}#spacing=8`); await idle(); const j0 = await measure(await get());
-  check(j0.marks === 2 * j0.want && j0.want > 20 && j0.pairs === 0 && j0.outside === 0 && j0.off < 3, `every crossing is marked on both its laths, with the other's name (${j0.want} joints, at most ${j0.off.toFixed(2)} mm off the 3D curve)`);
+  check(j0.marks === 2 * j0.want && j0.want > 20 && j0.pairs === 0 && j0.outside === 0 && j0.past === 0 && j0.over === 0 && j0.off < 3, `every crossing is marked on both its laths, with the other's name (${j0.want} joints, at most ${j0.off.toFixed(2)} mm off the 3D curve)`);
   await jp.goto('about:blank'); await jp.goto(`${base}/index.html?v=${Date.now()}#n=geodesicBoth&spacing=10&famangle=70&width=100`); await idle(); const j1 = await measure(await get());
-  check(j1.marks === 2 * j1.want && j1.pairs === 0 && j1.outside === 0 && j1.off < 5 && j1.angle < 3 && j1.side === 0, `flat laths: the line lies as the other lath does, seen from outside (${j1.want} joints, ${j1.angle.toFixed(2)}°, ${j1.side} on the wrong side, ${j1.off.toFixed(2)} mm at most)`);
+  check(j1.marks === 2 * j1.want && j1.pairs === 0 && j1.outside === 0 && j1.off < 5 && j1.angle < 3 && j1.side === 0 && j1.past === 0 && j1.over === 0, `flat laths: the line lies as the other lath does, seen from outside (${j1.want} joints, ${j1.angle.toFixed(2)}°, ${j1.side} on the wrong side, ${j1.off.toFixed(2)} mm at most)`);
   await jp.goto('about:blank'); await jp.goto(`${base}/index.html?v=${Date.now()}#spacing=10&diagonals=1`); await idle(); const j2 = await measure(await get());
-  check(j2.marks > 2 * j2.want && j2.pairs === 0 && j2.outside === 0 && j2.off < 5, `three families: the diagonals are marked too, beside the lath they share a joint with (${j2.marks} names, ${j2.off.toFixed(2)} mm)`);
+  check(j2.marks > 2 * j2.want && j2.pairs === 0 && j2.outside === 0 && j2.over === 0 && j2.off < 5 && j2.angle < 3 && j2.side === 0, `three families: the diagonals are marked too, beside the lath they share a joint with (${j2.marks} names, ${j2.angle.toFixed(2)}° and ${j2.off.toFixed(2)} mm at most)`);
   // one lath, in the panel and in its file
   await jp.evaluate(() => { const v = window.__mite.viewer; v.onPickCurve(v.curveObjects.find((o) => o.family === 'B' && o.index === 2)); }); await jp.waitForFunction(() => window.__mite.lath?.marks, null, { timeout: 60000 });
   const one = await jp.evaluate(() => window.__mite.lath.marks.flatMap((m) => m.others)), file = await get();

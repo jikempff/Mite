@@ -64,11 +64,14 @@ export function patternsToSVG(laths, mm, width) {
     body += `  <g id="${lath.id}">\n    <text x="${gap}" y="${f(at - 4)}" font-size="${text}" font-family="Helvetica, Arial, sans-serif" fill="#0000ff">${lath.name}</text>\n` +
       `    <polygon points="${[...lath.unrollA, ...[...lath.unrollB].reverse()].map(P).join(' ')}" fill="none" stroke="#ff0000" stroke-width="0.1"/>\n` +
       `    <polyline points="${lath.unrollCenter.map(P).join(' ')}" fill="none" stroke="#0000ff" stroke-width="0.1"/>\n`;
+    const taken = [-Infinity, -Infinity]; // how far names reach, above the axis and below it
     for (const m of lath.marks || []) {
       const deg = -Math.atan2(m.axis[1], m.axis[0]) * 180 / Math.PI, [tx, ty] = P(m.at).split(',');
       for (const l of m.lines) body += `    <polyline class="joint" points="${l.map(P).join(' ')}" fill="none" stroke="#0000ff" stroke-width="0.1"/>\n`;
-      // in the upper half of the strip, clear of the axis, just after the line
-      body += `    <text class="joint" transform="translate(${tx} ${ty}) rotate(${f(deg)})" x="${f(0.25 * small)}" y="${f(-0.25 * small)}" font-size="${f(small)}" font-family="Helvetica, Arial, sans-serif" fill="#0000ff">${m.others.join(' + ')}</text>\n`;
+      // just after the line, clear of the axis: in the upper half of the strip, or the lower one where the name before is in the way
+      const name = m.others.join(' + '), from = m.s * mm + 0.25 * small, row = from >= taken[0] ? 0 : from >= taken[1] ? 1 : taken[0] <= taken[1] ? 0 : 1, start = Math.max(from, taken[row]);
+      taken[row] = start + (0.62 * name.length + 0.3) * small;
+      body += `    <text class="joint" transform="translate(${tx} ${ty}) rotate(${f(deg)})" x="${f(start - m.s * mm)}" y="${f((row ? 1 : -0.25) * small)}" font-size="${f(small)}" font-family="Helvetica, Arial, sans-serif" fill="#0000ff">${name}</text>\n`;
     }
     body += '  </g>\n';
     y += h + gap; wide = Math.max(wide, w);
