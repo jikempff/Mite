@@ -317,6 +317,24 @@ public class ChebyshevInfo
     public int CellCount { get; set; }
 }
 
+/// <summary>Every crossing of two laths, as the two cutting patterns need it: entry i of each array is one joint.</summary>
+public class JointsPayload
+{
+    /// <summary>The first lath: its family (0 A, 1 B, 2 G), its number, the segment it is crossed on and where along that segment (0 to 1).</summary>
+    public int[] FamilyA { get; set; } = Array.Empty<int>();
+    public int[] CurveA { get; set; } = Array.Empty<int>();
+    public int[] SegmentA { get; set; } = Array.Empty<int>();
+    public double[] ParamA { get; set; } = Array.Empty<double>();
+    public int[] FamilyB { get; set; } = Array.Empty<int>();
+    public int[] CurveB { get; set; } = Array.Empty<int>();
+    public int[] SegmentB { get; set; } = Array.Empty<int>();
+    public double[] ParamB { get; set; } = Array.Empty<double>();
+    /// <summary>Direction of the other lath in the tangent plane: its part along this lath (the same for both) and across it, to the left seen from outside.</summary>
+    public double[] Along { get; set; } = Array.Empty<double>();
+    public double[] AcrossA { get; set; } = Array.Empty<double>();
+    public double[] AcrossB { get; set; } = Array.Empty<double>();
+}
+
 public class LathPayload
 {
     public double[] Arc { get; set; } = Array.Empty<double>();
@@ -534,6 +552,7 @@ public class PiecesPayload
 [JsonSerializable(typeof(PanelPayload))]
 [JsonSerializable(typeof(PiecesOptions))]
 [JsonSerializable(typeof(PiecesPayload))]
+[JsonSerializable(typeof(JointsPayload))]
 [JsonSerializable(typeof(MeshStats))]
 [JsonSerializable(typeof(CurvaturePayload))]
 [JsonSerializable(typeof(NetOptions))]
@@ -1027,6 +1046,47 @@ public static partial class MiteApi
         return JsonSerializer.Serialize(p, MiteJson.Default.LathPayload);
     }
 
+    /// <summary>The joints of the current laths: every crossing between two different families.</summary>
+    private static List<(int fa, int fb, NetIntersections.Crossing x, Vec3d ta, Vec3d tb)> JointCrossings()
+    {
+        var fams = new[] { _famA, _famB, _famG };
+        var all = new List<(int, int, NetIntersections.Crossing, Vec3d, Vec3d)>();
+        foreach (var (fa, fb) in new[] { (0, 1), (0, 2), (1, 2) })
+        {
+            if (fams[fa].Count == 0 || fams[fb].Count == 0) continue;
+            foreach (var x in NetIntersections.Find(fams[fa], fams[fb]))
+            {
+                // the rays of a singular web meet at the seed: a hub, not a crossing of two
+                if (_web != null && _web.Singular && (x.Point - _web.Seed).Length < 0.05 * _web.Spacing) continue;
+                all.Add((fa, fb, x, NetIntersections.TangentAt(fams[fa], x, false), NetIntersections.TangentAt(fams[fb], x, true)));
+            }
+        }
+        return all;
+    }
+
+    /// <summary>Where the laths cross, for the marks on their cutting patterns.</summary>
+    [JSExport]
+    public static string Joints()
+    {
+        if (_proj == null) throw new InvalidOperationException("No mesh loaded.");
+        var js = JointCrossings();
+        var along = new double[js.Count]; var acrossA = new double[js.Count]; var acrossB = new double[js.Count];
+        for (int i = 0; i < js.Count; i++)
+        {
+            var (_, _, x, ta, tb) = js[i];
+            var n = _proj.ClosestPoint(x.Point, _proj.NearestVertexGlobal(x.Point)).SmoothNormal;
+            along[i] = Vec3d.Dot(ta, tb);
+            acrossA[i] = Vec3d.Dot(tb, Vec3d.Cross(n, ta).Normalized()); // the side Strip Unroll calls B
+            acrossB[i] = Vec3d.Dot(ta, Vec3d.Cross(n, tb).Normalized());
+        }
+        return JsonSerializer.Serialize(new JointsPayload
+        {
+            FamilyA = js.Select(j => j.fa).ToArray(), CurveA = js.Select(j => j.x.CurveA).ToArray(), SegmentA = js.Select(j => j.x.SegmentA).ToArray(), ParamA = js.Select(j => j.x.ParamA).ToArray(),
+            FamilyB = js.Select(j => j.fb).ToArray(), CurveB = js.Select(j => j.x.CurveB).ToArray(), SegmentB = js.Select(j => j.x.SegmentB).ToArray(), ParamB = js.Select(j => j.x.ParamB).ToArray(),
+            Along = along, AcrossA = acrossA, AcrossB = acrossB
+        }, MiteJson.Default.JointsPayload);
+    }
+
     // ---- AAG: geodesic diagonals by optimisation --------------------------------
 
     /// <summary>Includes (or drops) the geodesic diagonals of the current symmetric web as a third lath family.</summary>
@@ -1506,17 +1566,7 @@ public static partial class MiteApi
             var gProfile = Profile(false).WithOffset(_famG.Count > 0 ? gFloor : 0);
 
             // joints: every crossing between different families
-            var crossings = new List<(Vec3d point, int famA, int idxA, int famB, int idxB, Vec3d ta, Vec3d tb)>();
-            void Cross(int fa, int fb)
-            {
-                if (fams[fa].Count == 0 || fams[fb].Count == 0) return;
-                foreach (var x in NetIntersections.Find(fams[fa], fams[fb]))
-                {
-                    if (_web != null && _web.Singular && (x.Point - _web.Seed).Length < 0.05 * _web.Spacing) continue;
-                    crossings.Add((x.Point, fa, x.CurveA, fb, x.CurveB, NetIntersections.TangentAt(fams[fa], x, false), NetIntersections.TangentAt(fams[fb], x, true)));
-                }
-            }
-            Cross(0, 1); Cross(0, 2); Cross(1, 2);
+            var crossings = JointCrossings().Select(c => (point: c.x.Point, famA: c.fa, idxA: c.x.CurveA, famB: c.fb, idxB: c.x.CurveB, ta: c.ta, tb: c.tb)).ToList();
             p.Joints = crossings.Count;
             var jointPoints = crossings.Select(c => c.point).ToList();
             double reach = Math.Max(o.Width, _proj.AverageEdgeLength);

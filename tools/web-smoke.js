@@ -29,6 +29,7 @@
 //  20. The motion played between its solved states, its player on the model, the view that takes it in, and rest on solved states.
 //  21. The key on the model (colours, counts, plain words, families switched there) and the help for this net; both fit on a phone.
 //  22. The result on the model solved again for a new net or size, the others waiting on their switch, slow ones only when asked.
+//  23. Joints on the cutting patterns: on both laths, where the other one passes in 3D, at its angle on flat laths.
 //  5b. Chebyshev angle map (node angles, cell integrals, coloured cells, lock
 //     angle recolours in place) and isocurve labels (one per curve, its level).
 //
@@ -970,6 +971,53 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   await fw.click('#frame'); await idle(); await fw.evaluate(() => window.__miteSelectShape('enneper3')); await idle(); const n3 = await read();
   check(n3.show === 'net' && n3.switch === '', 'so does another shape');
   await fw.close();
+  }
+
+  // 23. joints on the patterns: every crossing is marked on both laths, with the other's name, where it is on the 3D curve and, on flat laths, at its angle and on the right side
+  {
+  const jp = await browser.newPage({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, reducedMotion: 'reduce' });
+  jp.on('pageerror', (e) => errors.push(e.message));
+  const idle = () => jp.waitForFunction(() => { const s = window.__mite; return s?.netData && !s.loading && s.busy <= 0; }, null, { timeout: 300000 });
+  const get = async () => { const w = jp.waitForEvent('download', { timeout: 120000 }); await jp.click('#dl-pattern'); return require('fs').readFileSync(await (await w).path(), 'utf8'); };
+  // the file read back: its laths with their axis and marks, measured against the 3D curves
+  const measure = (svg) => jp.evaluate((text) => {
+    const S = window.__mite, doc = new DOMParser().parseFromString(text, 'image/svg+xml'), mm = 1000 * +document.getElementById('span').value / Math.max(...[0, 1, 2].map((k) => S.stats.max[k] - S.stats.min[k]));
+    const g = document.getElementById('diagonals').checked ? S.netData.g : [], fam = { A: S.netData.a, B: S.netData.b, G: g }, V = S.vertices, N = S.curv.normals;
+    const sub = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a.reduce((t, x, i) => t + x * b[i], 0), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => a.map((x) => x / Math.hypot(...a));
+    const along = (line, p) => { let best = { d: Infinity }, s = 0; for (let i = 0; i + 1 < line.length; i++) { const u = sub(line[i + 1], line[i]), L = Math.hypot(...u), t = Math.min(1, Math.max(0, dot(sub(p, line[i]), u) / (L * L))), d = Math.hypot(...sub(p, line[i].map((x, k) => x + t * u[k]))); if (d < best.d) best = { d, s: s + t * L, dir: unit(u) }; s += L; } return best; };
+    const point = (line, s) => { for (let i = 0; i + 1 < line.length; i++) { const u = sub(line[i + 1], line[i]), L = Math.hypot(...u); if (s <= L || i + 2 === line.length) return { p: line[i].map((x, k) => x + s / L * u[k]), dir: unit(u) }; s -= L; } };
+    const out = { laths: 0, marks: 0, pairs: new Set(), off: 0, angle: 0, side: 0, outside: 0 };
+    for (const el of doc.querySelectorAll('g')) {
+      out.laths++; const line = fam[el.id[0]][+el.id.slice(1)], pts = (e) => e.getAttribute('points').split(' ').map((q) => q.split(',').map(Number));
+      const axis = pts(el.querySelector('polyline:not(.joint)')), flat = el.querySelector('text').textContent.includes('outer face');
+      for (const t of el.querySelectorAll('text.joint')) {
+        const l = []; for (let e = t.previousElementSibling; e?.matches('polyline.joint'); e = e.previousElementSibling) l.unshift(pts(e)); // its lines stand just before the name
+        const at = t.getAttribute('transform').match(/translate\(([-\d.]+) ([-\d.]+)\)/).slice(1).map(Number), here = along(axis, at);
+        if (here.d > 0.1 || !l.length || l.some((q) => q.some((e) => along(axis, e).d > 1.02 * +document.getElementById('width').value / 2 / (flat ? 0.15 : 1)))) out.outside++;
+        t.textContent.split(' + ').forEach((name, i) => {
+          out.marks++; const key = [el.id, name].sort().join(), other = fam[name[0]][+name.slice(1)]; if (out.pairs.has(key)) out.pairs.delete(key); else out.pairs.add(key);
+          const m = l[i] || l[0], x = point(line, along(axis, m[0].map((v, k) => (v + m[1][k]) / 2)).s / mm), y = along(other, x.p); out.off = Math.max(out.off, y.d * mm); // as far along the lath in 3D, the other one passes here
+          if (!flat) return; // below 9° between the laths the line is drawn at 9°
+          const d = unit(sub(m[1], m[0])), c = Math.abs(dot(d, here.dir)), want = Math.abs(dot(x.dir, y.dir)); out.angle = Math.max(out.angle, Math.abs(Math.acos(Math.min(1, c)) - Math.max(Math.acos(Math.min(1, want)), Math.asin(0.15))) * 180 / Math.PI);
+          let near = 0, far = Infinity; for (let v = 0; v < V.length; v += 3) { const q = (V[v] - x.p[0]) ** 2 + (V[v + 1] - x.p[1]) ** 2 + (V[v + 2] - x.p[2]) ** 2; if (q < far) { far = q; near = v; } }
+          const left = cross([N[near], N[near + 1], N[near + 2]], x.dir), turn = Math.sign(dot(y.dir, left) * dot(y.dir, x.dir)), drawn = -Math.sign((here.dir[0] * d[1] - here.dir[1] * d[0]) * dot(d, here.dir)); // the sheet's y runs down
+          if (want > 0.05 && turn !== drawn) out.side++;
+        });
+      }
+    }
+    return { ...out, pairs: out.pairs.size, want: S.netData.crossings.count };
+  }, svg);
+  await jp.goto(`${base}/index.html?v=${Date.now()}#spacing=8`); await idle(); const j0 = await measure(await get());
+  check(j0.marks === 2 * j0.want && j0.want > 20 && j0.pairs === 0 && j0.outside === 0 && j0.off < 3, `every crossing is marked on both its laths, with the other's name (${j0.want} joints, at most ${j0.off.toFixed(2)} mm off the 3D curve)`);
+  await jp.goto('about:blank'); await jp.goto(`${base}/index.html?v=${Date.now()}#n=geodesicBoth&spacing=10&famangle=70&width=100`); await idle(); const j1 = await measure(await get());
+  check(j1.marks === 2 * j1.want && j1.pairs === 0 && j1.outside === 0 && j1.off < 5 && j1.angle < 3 && j1.side === 0, `flat laths: the line lies as the other lath does, seen from outside (${j1.want} joints, ${j1.angle.toFixed(2)}°, ${j1.side} on the wrong side, ${j1.off.toFixed(2)} mm at most)`);
+  await jp.goto('about:blank'); await jp.goto(`${base}/index.html?v=${Date.now()}#spacing=10&diagonals=1`); await idle(); const j2 = await measure(await get());
+  check(j2.marks > 2 * j2.want && j2.pairs === 0 && j2.outside === 0 && j2.off < 5, `three families: the diagonals are marked too, beside the lath they share a joint with (${j2.marks} names, ${j2.off.toFixed(2)} mm)`);
+  // one lath, in the panel and in its file
+  await jp.evaluate(() => { const v = window.__mite.viewer; v.onPickCurve(v.curveObjects.find((o) => o.family === 'B' && o.index === 2)); }); await jp.waitForFunction(() => window.__mite.lath?.marks, null, { timeout: 60000 });
+  const one = await jp.evaluate(() => window.__mite.lath.marks.flatMap((m) => m.others)), file = await get();
+  check(one.length > 2 && one.every((n) => /^[AG]\d+$/.test(n)) && [...file.matchAll(/<text class="joint"[^>]*>([^<]+)</g)].flatMap((m) => m[1].split(' + ')).join() === one.join(), `the selected lath shows its joints in the panel, the same as in its file (${one.join(', ')})`);
+  await jp.close();
   }
 
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));

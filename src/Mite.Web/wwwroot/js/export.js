@@ -50,11 +50,12 @@ export function curvesToDXF(layers, scale = 1, metres = true) {
 
 /**
  * Unrolled laths at 1 : 1, one under the other, in the kit's colours: red cuts, blue engraves the axis and the name.
- * `laths` = [{ id, name, unrollA, unrollB, unrollCenter }]; `mm` = millimetres per model unit.
+ * A blue line across marks where another lath crosses, with that lath's name beside it.
+ * `laths` = [{ id, name, unrollA, unrollB, unrollCenter, marks (joints.js) }]; `mm` = millimetres per model unit; `width` of the laths in mm.
  */
-export function patternsToSVG(laths, mm) {
-  const gap = 10, text = 16, f = (x) => x.toFixed(2);
-  let y = gap, width = 0, body = '';
+export function patternsToSVG(laths, mm, width) {
+  const gap = 10, text = 16, f = (x) => x.toFixed(2), small = Math.min(12, 0.25 * width);
+  let y = gap, wide = 0, body = '';
   for (const lath of laths) {
     const pts = [...lath.unrollA, ...lath.unrollB], xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const x0 = Math.min(...xs), top = Math.max(...ys), w = (Math.max(...xs) - x0) * mm, h = (top - Math.min(...ys)) * mm;
@@ -62,12 +63,19 @@ export function patternsToSVG(laths, mm) {
     const at = y, P = ([a, b]) => `${f(gap + (a - x0) * mm)},${f(at + (top - b) * mm)}`;
     body += `  <g id="${lath.id}">\n    <text x="${gap}" y="${f(at - 4)}" font-size="${text}" font-family="Helvetica, Arial, sans-serif" fill="#0000ff">${lath.name}</text>\n` +
       `    <polygon points="${[...lath.unrollA, ...[...lath.unrollB].reverse()].map(P).join(' ')}" fill="none" stroke="#ff0000" stroke-width="0.1"/>\n` +
-      `    <polyline points="${lath.unrollCenter.map(P).join(' ')}" fill="none" stroke="#0000ff" stroke-width="0.1"/>\n  </g>\n`;
-    y += h + gap; width = Math.max(width, w);
+      `    <polyline points="${lath.unrollCenter.map(P).join(' ')}" fill="none" stroke="#0000ff" stroke-width="0.1"/>\n`;
+    for (const m of lath.marks || []) {
+      const deg = -Math.atan2(m.axis[1], m.axis[0]) * 180 / Math.PI, [tx, ty] = P(m.at).split(',');
+      for (const l of m.lines) body += `    <polyline class="joint" points="${l.map(P).join(' ')}" fill="none" stroke="#0000ff" stroke-width="0.1"/>\n`;
+      // in the upper half of the strip, clear of the axis, just after the line
+      body += `    <text class="joint" transform="translate(${tx} ${ty}) rotate(${f(deg)})" x="${f(0.25 * small)}" y="${f(-0.25 * small)}" font-size="${f(small)}" font-family="Helvetica, Arial, sans-serif" fill="#0000ff">${m.others.join(' + ')}</text>\n`;
+    }
+    body += '  </g>\n';
+    y += h + gap; wide = Math.max(wide, w);
   }
-  width += 2 * gap;
+  wide += 2 * gap;
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${f(width)}mm" height="${f(y)}mm" viewBox="0 0 ${f(width)} ${f(y)}">
+<svg xmlns="http://www.w3.org/2000/svg" width="${f(wide)}mm" height="${f(y)}mm" viewBox="0 0 ${f(wide)} ${f(y)}">
 ${body}</svg>
 `;
 }

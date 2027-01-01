@@ -4,6 +4,7 @@
 import { Kernel } from './kernel.js';
 import { Viewer } from './viewer.js';
 import { Color as THREE_COLOR } from 'three';
+import { jointsByLath, marksOn } from './joints.js';
 import { netWords, keyButtons } from './key.js';
 import { diverging, sequential, utilizationColor, legendGradient, legendTicks, UTIL_STOPS } from './colormaps.js';
 import { Loft } from './loft.js';
@@ -624,7 +625,7 @@ function dropResults() {
     S.want = { kinds: new Set([...had, ...(was?.kinds || [])]), show, fold: S.kin ? S.kinShown / Math.max(1, S.kin.states.length - 1) : was?.fold ?? 1 };
   } else S.want = null;
   S.left = null;
-  S.pieces = null; S.frame = null; S.kin = null; S.kit = null; S.show = 'net';
+  S.joints = null; S.pieces = null; S.frame = null; S.kin = null; S.kit = null; S.show = 'net';
   for (const id of ['pieces-result', 'kin-result', 'kit-result', 'kitzip']) $(id).classList.add('hidden');
   $('frame-stats').textContent = '';
   for (const t of RESULT_LAYERS) S.viewer.clearOverlay(t);
@@ -901,6 +902,13 @@ function lathOpts() {
   return { width: mmToModel(+$('width').value), thickness: mmToModel(+$('thick').value), upright: $('upright').checked, maxStrain: +$('strain').value / 100, section: +($('section')?.value ?? 0), align: +($('align')?.value ?? 0) };
 }
 
+/** The marks of the laths that cross one lath, on its pattern `L`; the joints are asked for once per net. */
+async function marksFor(family, index, points, L, o) {
+  const era = S.era;
+  if (!S.joints) { const j = jointsByLath(await K('joints')); if (era !== S.era) return []; S.joints = j; }
+  return L.unrollCenter?.length > 1 ? marksOn(S.joints.get(family + index), { points, unrollCenter: L.unrollCenter, width: o.width, upright: family !== 'G' && o.upright }) : [];
+}
+
 async function analyseSelected() {
   const sel = S.selected;
   if (!sel) return;
@@ -908,6 +916,8 @@ async function analyseSelected() {
   const gen = S.gen;
   const upright = sel.family === 'G' ? false : o.upright;
   const L = await K('lath', sel.points.flat(), o.width, o.thickness, upright, o.maxStrain, false, o.section);
+  if (gen !== S.gen || S.selected !== sel) return;
+  L.marks = S.net === 'isocurves' || S.show === 'motion' ? [] : await marksFor(sel.family, sel.index, sel.points, L, o);
   if (gen !== S.gen || S.selected !== sel) return;
   S.lath = L;
   $('lath-result').classList.remove('hidden');
@@ -1451,12 +1461,14 @@ async function downloadPatterns() {
     for (const [family, i, pts] of which) {
       const L = await K('lath', pts.flat(), o.width, o.thickness, family !== 'G' && o.upright, o.maxStrain, false, o.section);
       if (gen !== S.gen || era !== S.era) return;
-      if (L.unrollA?.length) laths.push({ ...L, id: family + i, name: `${family} #${i} · ${fmt(L.flatLength * m * 1000, 0)} mm` });
+      const marks = await marksFor(family, i, pts, L, o);
+      if (gen !== S.gen || era !== S.era) return;
+      if (L.unrollA?.length) laths.push({ ...L, marks, id: family + i, name: `${family} #${i} · ${fmt(L.flatLength * m * 1000, 0)} mm${family !== 'G' && o.upright ? '' : ' · outer face'}` });
       working((laths.length + 1) / which.length);
     }
     if (!laths.length) { say('These laths do not unroll'); return; }
     if (laths.length < which.length) say(`${which.length - laths.length} laths do not unroll and are left out`);
-    save.text(fileName(sel ? `pattern-${sel.family}${sel.index}` : 'patterns', 'svg'), patternsToSVG(laths, m * 1000), 'image/svg+xml');
+    save.text(fileName(sel ? `pattern-${sel.family}${sel.index}` : 'patterns', 'svg'), patternsToSVG(laths, m * 1000, +$('width').value), 'image/svg+xml');
   });
 }
 
@@ -1505,7 +1517,7 @@ function updateExports() {
   const showing = { net: S.netData ? 'the net' : 'the surface', pieces: 'the pieces', structure: 'the net', motion: 'the motion at this fold' }[S.show];
   $('export-note').textContent = `Curves and picture save what the model shows: ${showing}. ` +
     (S.shape === 'file' ? '3D files keep the units of your mesh' : `3D files are in metres, at the span of ${$('span').value} m`) +
-    `; patterns are 1 : 1 in millimetres, ${sel ? 'of the selected lath' : 'every lath on one sheet, or select one'}.`;
+    `; patterns are 1 : 1 in millimetres, ${sel ? 'of the selected lath' : 'every lath on one sheet, or select one'}, with a line and a name where another lath crosses.`;
 }
 
 // ---------------------------------------------------------------------------

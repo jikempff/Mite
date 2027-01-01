@@ -62,6 +62,7 @@ export async function bootMite(onProgress, onWorking) {
     kinetics: (opts) => J(api.Kinetics(JSON.stringify(opts))),
     kit: (opts) => J(api.Kit(JSON.stringify(opts))),
     panels: (opts) => J(api.Panels(JSON.stringify(opts))),
+    joints: () => J(api.Joints()),
     pieces: (opts) => J(api.Pieces(JSON.stringify(opts))),
   };
 }

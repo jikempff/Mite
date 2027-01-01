@@ -899,6 +899,14 @@ remains the self-test review page.
       results (structure, kinetics, kit) are not in the link, only their
       settings, so they are run again; picked supports are not in it either;
       a list of saved designs.
+- [x] App: joints on the cutting patterns — 2027-01-01. `Joints` (Api.cs)
+      gives every crossing of two laths with the segment and parameter on both
+      and the direction of the other one; `js/joints.js` puts them on the
+      unrolled axis, `patternsToSVG` and `drawUnroll` draw them. Upright laths
+      get a line straight across, flat ones at the crossing angle (never below
+      9°, where it would run along the lath), seen from the outer face.
+      Open: the splices of the pieces on the patterns, sheets sorted to a board
+      size, patterns as DXF.
 - [x] App: the result on the model follows the net — 2026-12-31. `dropResults`
       remembers what the last net had (`S.want`), `follow` solves the shown one
       again after the trace if `isQuick` (last time x (laths ratio)^3 within

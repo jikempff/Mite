@@ -83,6 +83,19 @@ export function drawUnroll(canvas, lath) {
   ctx.strokeStyle = css('--muted'); ctx.setLineDash([4, 3]); ctx.beginPath();
   lath.unrollCenter.forEach((p, i) => { const q = P(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); });
   ctx.stroke(); ctx.setLineDash([]);
+  // the laths that cross, in the colour of their family: the strip is a hairline at this scale, so a line is never shorter than a tick
+  let free = -Infinity; ctx.font = '10px Sohne, Helvetica, Arial, sans-serif'; ctx.textAlign = 'center';
+  for (const m of [...(lath.marks || [])].sort((a, b) => P(a.at)[0] - P(b.at)[0])) {
+    const [x, y] = P(m.at); let top = y;
+    m.lines.forEach((l, i) => {
+      const [a, b] = l.map(P), half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 || 1, k = Math.max(1, 7 / half), dx = (b[0] - a[0]) / 2 * k, dy = (b[1] - a[1]) / 2 * k;
+      ctx.strokeStyle = css(`--fam${m.others[i][0]}`); ctx.lineWidth = 1.5; top = Math.min(top, y - Math.abs(dy));
+      ctx.beginPath(); ctx.moveTo(x - dx, y - dy); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+    });
+    const name = m.others.join(' '), half = ctx.measureText(name).width / 2, at = Math.min(w - half - 2, Math.max(half + 2, x)); // a name only where it has room
+    if (at - half > free) { ctx.fillStyle = css('--muted-text'); ctx.fillText(name, at, Math.max(10, top - 4)); free = at + half + 3; }
+  }
+  ctx.textAlign = 'left';
   ctx.fillStyle = css('--muted-text'); ctx.font = '10px Sohne, Helvetica, Arial, sans-serif';
   ctx.fillText(`flat ${lath.flatLength.toFixed(3)} × bow ${lath.bow.toFixed(3)}`, pad, h - 4);
 }
