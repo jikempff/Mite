@@ -1023,6 +1023,10 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   await jp.close();
   }
 
+  // the header reads kempff/seleme + (mark) mite, on one line
+  const head = await page.evaluate(() => { const e = [...document.querySelectorAll('.top > .brand, .top > .sep, .top > .mark, .top > .title')], b = e.map((x) => x.getBoundingClientRect()); return { says: e.map((x) => x.matches('img') ? '*' : x.textContent.trim()).join(' '), row: b.every((r, i) => r.height > 0 && r.height < 30 && (!i || r.left >= b[i - 1].right)) }; });
+  check(head.says === 'kempff/seleme + * mite' && head.row, `the header reads "${head.says}"`);
+
   const broken = await page.$$eval('img', (imgs) => imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute('src')));
   check(broken.length === 0, `all icons load (${broken.join(', ') || 'none broken'})`);
   check(errors.length === 0, `no page errors (${errors.join(' | ') || 'none'})`);

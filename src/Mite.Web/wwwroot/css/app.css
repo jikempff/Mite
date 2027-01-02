@@ -28,9 +28,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .top { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
 .brand { text-decoration: none; font-weight: 500; letter-spacing: 0.04em; }
-.sep { color: var(--faint-text); }
 .title { margin: 0; font: inherit; }
-.title em { font-style: normal; color: var(--muted-text); }
 .pill { font: 11px var(--mono); letter-spacing: 0.03em; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted-text); }
 .links { margin-left: auto; display: flex; gap: 14px; align-items: center; font-size: 13px; }
 .links a { color: var(--muted-text); text-decoration: none; }
@@ -265,7 +263,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .sections::-webkit-scrollbar { display: none; }
   .sections button { padding: 7px 9px; font-size: 13px; }
   .block { scroll-margin-top: calc(var(--stage-h) + 50px); }
-  .links a, .pill, .title em { display: none; }
+  .links a, .pill { display: none; }
   .hud-tr { top: 30px; left: 14px; right: auto; text-align: left; }
   .hud-hover { top: 48px; right: 14px; }
   .hud-bl { bottom: 40px; right: 14px; }
